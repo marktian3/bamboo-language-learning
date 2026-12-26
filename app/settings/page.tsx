@@ -5,6 +5,7 @@ import { getSettings, updateSettings, db, type AppSettings } from '@/lib/db';
 import { useTheme } from '@/components/ThemeProvider';
 import { exportDatabaseJSON, importDatabaseJSON } from '@/lib/export/json';
 import { exportWordBankCSV } from '@/lib/export/csv';
+import { testLlmConnection } from '@/lib/llm/client';
 import { Eye, EyeOff, Check, AlertCircle, RefreshCw, Download, Upload, Trash2, Key, Sliders, BookOpen, SunMoon } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -47,15 +48,7 @@ export default function SettingsPage() {
     if (!settings) return;
     setTestStatus({ loading: true });
     try {
-      const res = await fetch('/api/llm/ping', {
-        method: 'POST',
-        headers: {
-          'x-user-api-key': settings.apiKey,
-          'x-llm-base-url': settings.baseUrl,
-          'x-llm-model': settings.model,
-        },
-      });
-      const data = await res.json();
+      const data = await testLlmConnection(settings);
       if (data.ok) {
         setTestStatus({ loading: false, success: true, message: `Connected successfully (${data.model})` });
       } else {
@@ -154,7 +147,7 @@ export default function SettingsPage() {
           <h2>AI Provider (DeepSeek / OpenAI compatible)</h2>
         </div>
         <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
-          Security note: Stored only in this browser. Sent only to your configured AI provider via this app&apos;s server for contextual meanings and sentence translations.
+          Privacy note: By default, your API key stays in this browser and is sent <strong>directly</strong> to your chosen AI provider — never to Bamboo&apos;s servers (verifiable in DevTools). We recommend creating a dedicated key with a small monthly spend cap.
         </p>
 
         <div className="space-y-4 pt-2">
@@ -206,6 +199,20 @@ export default function SettingsPage() {
                 className="w-full px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus)] text-sm"
               />
             </div>
+          </div>
+
+          <div className="pt-1">
+            <label className="flex items-start gap-2 cursor-pointer text-xs text-[var(--ink-muted)]">
+              <input
+                type="checkbox"
+                checked={settings.useCorsProxy}
+                onChange={e => handleChange('useCorsProxy', e.target.checked)}
+                className="mt-0.5 rounded accent-[var(--primary)] w-3.5 h-3.5 cursor-pointer"
+              />
+              <span>
+                <strong className="text-[var(--ink)] font-medium">Use CORS proxy</strong> — route requests through Bamboo&apos;s Worker only if your custom provider blocks direct browser requests (your key is forwarded in-memory and never stored).
+              </span>
+            </label>
           </div>
 
           <div className="flex items-center gap-3 pt-2">

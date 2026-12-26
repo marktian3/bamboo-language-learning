@@ -109,7 +109,7 @@ export type GlossItem = {
   register?: 'formal' | 'neutral' | 'colloquial' | 'literary' | string;
   type?: 'word' | 'phrase' | 'chengyu' | 'name' | 'grammar' | string;
   note?: string;
-  segmentation?: { ok: boolean; suggested: string | null };
+  segmentation?: { ok: boolean; suggested?: string | null };
   isDictionaryFallback?: boolean;
 };
 
@@ -137,6 +137,7 @@ export type AppSettings = {
   apiKey: string;
   baseUrl: string;
   model: string;
+  useCorsProxy: boolean;
   lookupStyle: 'deferred' | 'instant';
   fontFamily: 'Noto Serif SC' | 'LXGW WenKai' | 'Noto Sans SC';
   fontSize: number;
@@ -158,6 +159,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-chat',
+  useCorsProxy: false,
   lookupStyle: 'deferred',
   fontFamily: 'Noto Serif SC',
   fontSize: 28,
