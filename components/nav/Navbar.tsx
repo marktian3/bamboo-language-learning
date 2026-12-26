@@ -1,15 +1,14 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import { BookOpen, Layers, Sparkles, Settings as SettingsIcon, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function Navbar() {
-  const pathname = usePathname();
+  const { pathname } = useLocation();
 
   // Hide nav entirely in reading mode
   const isReader = pathname.startsWith('/read/');
@@ -50,7 +49,7 @@ export function Navbar() {
       {/* Desktop Top Nav */}
       <header className="hidden sm:block sticky top-0 z-40 w-full border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-sm">
         <div className="max-w-5xl mx-auto px-6 h-14 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 group transition-opacity hover:opacity-90">
+          <Link to="/" className="flex items-center gap-2 group transition-opacity hover:opacity-90">
             <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--primary)] text-white font-serif font-bold text-base shadow-sm">
               竹
             </span>
@@ -66,7 +65,7 @@ export function Navbar() {
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  to={item.href}
                   className={cn(
                     'relative flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors',
                     isActive
@@ -85,7 +84,7 @@ export function Navbar() {
               );
             })}
             <Link
-              href="/about"
+              to="/about"
               title="About & Licenses"
               className={cn(
                 'p-2 rounded-lg text-sm font-medium transition-colors ml-1 text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]',
@@ -107,7 +106,7 @@ export function Navbar() {
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                to={item.href}
                 className={cn(
                   'relative flex flex-col items-center justify-center flex-1 py-1 text-xs transition-colors',
                   isActive

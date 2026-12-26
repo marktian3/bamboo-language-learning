@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { db, getSettings, type Context, type AppSettings } from '@/lib/db';
 import { buildReviewQueue, type ReviewQueueItem } from '@/lib/srs/queue';
 import { rateCard, undoLastReview, getIntervalPreviews } from '@/lib/srs/fsrs';
@@ -209,14 +209,14 @@ export default function ReviewPage() {
 
         <div className="pt-2 flex flex-col sm:flex-row gap-3">
           <Link
-            href="/"
+            to="/"
             className="flex-1 py-3 px-4 rounded-xl text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center justify-center gap-2"
           >
             <BookOpen className="w-4 h-4" />
             <span>Read something new</span>
           </Link>
           <Link
-            href="/words"
+            to="/words"
             className="flex-1 py-3 px-4 rounded-xl text-sm font-semibold border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] transition flex items-center justify-center gap-2"
           >
             <span>Word Bank</span>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Word, type CardRow, type Context } from '@/lib/db';
 import { createNewCard } from '@/lib/srs/fsrs';
@@ -462,7 +462,7 @@ export default function WordBankPage() {
                       </p>
                       {c.passageId && (
                         <Link
-                          href={`/read/${c.passageId}`}
+                          to={`/read/${c.passageId}`}
                           className="text-[11px] text-[var(--primary)] hover:underline flex items-center gap-1"
                         >
                           <BookOpen className="w-3 h-3" />

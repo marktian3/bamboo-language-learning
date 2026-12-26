@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 :root {
+  --font-inter: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-noto-serif-sc: "Noto Serif SC", "Songti SC", serif;
+  --font-noto-sans-sc: "Noto Sans SC", "PingFang SC", sans-serif;
+  --font-wenkai: "LXGW WenKai", "Kaiti SC", serif;
+
   --bg: #F7F3EA;
   --surface: #FFFDF8;
   --surface-hover: #F0EADC;

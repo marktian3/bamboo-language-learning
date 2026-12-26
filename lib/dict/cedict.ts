@@ -147,7 +147,7 @@ export async function buildDictionaryFallbackGloss(
     word,
     pinyin: wordPinyin,
     gloss,
-    inContext: extraDefs,
+    inContext: extraDefs ?? '',
     breakdown,
     isDictionaryFallback: true,
   };

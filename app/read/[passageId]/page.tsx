@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useNavigate, useParams } from 'react-router-dom';
 import { db, getSettings, updateSettings, type Passage, type Mark, type Token, type GlossItem, type AppSettings, type Word, type Context } from '@/lib/db';
 import { ReaderHeader } from '@/components/reader/ReaderHeader';
 import { TokenSpan } from '@/components/reader/TokenSpan';
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 export default function ReaderPage() {
   const params = useParams();
   const passageId = params?.passageId as string;
-  const router = useRouter();
+  const navigate = useNavigate();
 
   // Core state
   const [passage, setPassage] = useState<Passage | null>(null);
@@ -48,7 +48,7 @@ export default function ReaderPage() {
     async function loadData() {
       const p = await db.passages.get(passageId);
       if (!p) {
-        router.push('/');
+        navigate('/');
         return;
       }
 
@@ -105,7 +105,7 @@ export default function ReaderPage() {
     return () => {
       stopSpeaking();
     };
-  }, [passageId, router]);
+  }, [passageId, navigate]);
 
   // Save scroll position on leave / scroll
   useEffect(() => {
@@ -558,7 +558,7 @@ export default function ReaderPage() {
                     onClick={() => {
                       db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
                       setPassage({ ...passage, phase: 'completed', status: 'completed' });
-                      router.push('/');
+                      navigate('/');
                     }}
                     className="text-xs text-[var(--ink-muted)] hover:underline"
                   >

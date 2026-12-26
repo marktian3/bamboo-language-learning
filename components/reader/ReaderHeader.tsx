@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { type Passage, type AppSettings } from '@/lib/db';
 import { ArrowLeft, Type, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -45,7 +45,7 @@ export function ReaderHeader({
       {/* Left: Back & Title */}
       <div className="flex items-center gap-3 max-w-[45%] sm:max-w-[40%]">
         <Link
-          href="/"
+          to="/"
           className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition p-1.5 rounded-lg hover:bg-[var(--surface-hover)]"
           title="Return to Library"
         >

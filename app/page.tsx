@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useNavigate, Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Passage } from '@/lib/db';
 import { normalizeChineseText, validateChineseText, generateDefaultTitle } from '@/lib/segment/normalize';
@@ -23,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export default function LibraryPage() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [text, setText] = useState('');
   const [title, setTitle] = useState('');
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -105,7 +104,7 @@ export default function LibraryPage() {
     };
 
     await db.passages.add(passage);
-    router.push(`/read/${id}`);
+    navigate(`/read/${id}`);
   };
 
   const handleLoadSample = () => {
@@ -184,7 +183,7 @@ export default function LibraryPage() {
         <div className="flex items-center gap-3">
           {dueCount > 0 ? (
             <Link
-              href="/review"
+              to="/review"
               className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center gap-2"
             >
               <Sparkles className="w-4 h-4" />
@@ -308,7 +307,7 @@ export default function LibraryPage() {
               return (
                 <div
                   key={p.id}
-                  onClick={() => router.push(`/read/${p.id}`)}
+                  onClick={() => navigate(`/read/${p.id}`)}
                   className="group relative bg-[var(--surface)] p-5 rounded-xl border border-[var(--border)] hover:border-[var(--primary)]/60 transition shadow-sm hover:shadow cursor-pointer flex flex-col justify-between min-h-[160px]"
                 >
                   <div className="space-y-2">

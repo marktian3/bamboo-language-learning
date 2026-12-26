@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router-dom';
 import { Sparkles, ArrowRight, BookOpen } from 'lucide-react';
 
 interface FinishModalProps {
@@ -19,13 +19,13 @@ export function FinishModal({
   onClose,
   onConfirmFinish,
 }: FinishModalProps) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [submitting, setSubmitting] = React.useState(false);
 
   const handleFinishAndGo = async (destination: '/' | '/review') => {
     setSubmitting(true);
     await onConfirmFinish();
-    router.push(destination);
+    navigate(destination);
   };
 
   return (
