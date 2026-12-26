@@ -24,7 +24,8 @@
 
 ## Tech Stack
 
-- **Framework**: [Next.js 16](https://nextjs.org/) (App Router) + [React 19](https://react.dev/) + TypeScript
+- **Framework**: [Vite](https://vite.dev/) + [React 19](https://react.dev/) + React Router + TypeScript
+- **Hosting / Edge API**: [Cloudflare Workers](https://developers.cloudflare.com/workers/) + Workers Static Assets (`@cloudflare/vite-plugin` & `cf` CLI)
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) + Radix UI primitives
 - **Local Storage**: [Dexie.js 4](https://dexie.org/) (IndexedDB)
 - **Spaced Repetition**: [`ts-fsrs`](https://github.com/open-spaced-repetition/ts-fsrs) (FSRS v5)
@@ -51,14 +52,21 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser. A sample passage (*《背影》* by Zhu Ziqing) is preloaded so you can try the reader immediately.
+Open [http://localhost:5173](http://localhost:5173) in your browser. A sample passage (*《背影》* by Zhu Ziqing) is preloaded so you can try the reader immediately.
 
 ### 3. Optional: Configure AI Contextual Glosses
 
 The app works out of the box using the built-in offline CC-CEDICT dictionary. To enable contextual AI explanations and sentence translations:
-1. Open [http://localhost:3000/settings](http://localhost:3000/settings).
+1. Open [http://localhost:5173/settings](http://localhost:5173/settings).
 2. Enter a DeepSeek API key (or any OpenAI-compatible API key and base URL).
-3. Click **Test Connection** to verify.
+3. Click **Test Connection** to verify. By default, requests go directly from your browser to your AI provider (never touching Bamboo's Worker); an opt-in CORS proxy toggle is available for custom endpoints.
+
+### 4. Deploy to Cloudflare Workers
+
+```bash
+npx cf auth login
+npm run deploy
+```
 
 ---
 
@@ -66,9 +74,11 @@ The app works out of the box using the built-in offline CC-CEDICT dictionary. To
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Start the local Next.js development server on port 3000 |
-| `npm run build` | Build the production application |
-| `npm run start` | Start the production server |
+| `npm run dev` | Start the local Vite + Cloudflare Workers dev server |
+| `npm run build` | Build the production SPA and Worker bundle |
+| `npm run preview` | Preview the built Worker + static assets locally |
+| `npm run deploy` | Build and deploy to Cloudflare Workers via `cf deploy` |
+| `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
 | `npm run test` | Run the Vitest unit test suite |
 | `npm run lint` | Run ESLint across the codebase |
 | `npm run build:dict` | Re-download and compile CC-CEDICT into `public/dict/cedict.json` |
