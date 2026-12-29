@@ -91,8 +91,10 @@ export const TokenSpan = React.forwardRef<HTMLSpanElement, TokenSpanProps>(
         }}
         style={{ textIndent: 0, touchAction: 'pan-y' }}
         className={cn(
-          'relative inline-block cursor-pointer select-none transition-colors duration-150 rounded px-0.5 mx-[0.5px] -my-1 py-1 focus:outline-none',
+          'relative inline-block cursor-pointer select-none transition-colors duration-150 rounded -my-1 py-1 focus:outline-none',
           'hover:bg-[var(--surface-hover)]',
+          // Only add subtle horizontal breathing room when highlighted so unmarked text reads as continuous Chinese
+          (isMarked || isDragSelected) && 'px-0.5 mx-[0.5px]',
           // Live drag highlight preview
           isDragSelected && 'bg-[var(--mark-bg)] border-b-2 border-[var(--mark)] ring-1 ring-[var(--mark)]/60',
           // Marked state
