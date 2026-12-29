@@ -64,6 +64,7 @@ export default function ReaderPage() {
 
   // Modeless reader UI state (infer-first defaults: drawer closed, pinyin off)
   const [isWordsOpen, setIsWordsOpen] = useState(false);
+  const [hasViewedWords, setHasViewedWords] = useState(false);
   const [showPinyin, setShowPinyin] = useState(false);
   const [activePeek, setActivePeek] = useState<ActivePeekState | null>(null);
   const [selectedPanelMarkId, setSelectedPanelMarkId] = useState<string | null>(null);
@@ -645,6 +646,8 @@ export default function ReaderPage() {
   const wordsToSaveCount = marks.filter(m => m.addToBank).length;
   const newWordsCount = marks.filter(m => m.addToBank && !wordsMap.has(m.surface)).length;
   const reviewSoonerCount = marks.filter(m => m.addToBank && wordsMap.has(m.surface)).length;
+  const emphasizeReviewWords = marks.length > 0 && !isWordsOpen && !hasViewedWords;
+  const emphasizeFinish = marks.length > 0 && hasViewedWords;
 
   const activePeekMark = activePeek ? marks.find(m => m.id === activePeek.markId) : null;
   const activePeekGloss = activePeekMark ? glosses.get(activePeekMark.id) : null;
@@ -784,18 +787,26 @@ export default function ReaderPage() {
               type="button"
               onClick={() => {
                 setActivePeek(null);
-                setIsWordsOpen(prev => !prev);
+                setIsWordsOpen(prev => {
+                  const next = !prev;
+                  if (next) setHasViewedWords(true);
+                  return next;
+                });
               }}
               aria-expanded={isWordsOpen}
               className={cn(
-                'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5',
-                isWordsOpen
-                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
-                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5',
+                emphasizeReviewWords
+                  ? 'bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] shadow-sm'
+                  : isWordsOpen
+                  ? 'border border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                  : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
               )}
             >
               <BookMarked className="w-4 h-4" />
-              <span>Words ({marks.length})</span>
+              <span>
+                {emphasizeReviewWords ? `Review Words (${marks.length})` : `Words (${marks.length})`}
+              </span>
             </button>
 
             <button
@@ -820,7 +831,7 @@ export default function ReaderPage() {
             )}
           </div>
 
-          {/* Right: Finish & Save */}
+          {/* Right: Finish & Save (secondary until user has reviewed marked words) */}
           <button
             type="button"
             onClick={() => {
@@ -832,7 +843,12 @@ export default function ReaderPage() {
                 setShowFinishModal(true);
               }
             }}
-            className="px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center gap-1.5 shrink-0"
+            className={cn(
+              'px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shrink-0',
+              emphasizeFinish
+                ? 'bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] shadow-sm'
+                : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+            )}
           >
             <Check className="w-4 h-4" />
             <span>
