@@ -55,9 +55,9 @@ export const TokenSpan = React.forwardRef<HTMLSpanElement, TokenSpanProps>(
     const syllables = showRuby && tokenPinyin ? parsePinyinSyllables(tokenPinyin) : [];
 
     const content = showRuby ? (
-      <ruby className="inline-flex flex-col items-center">
-        <span>{token.text}</span>
-        <rt className="select-none text-[0.44em] leading-none mb-0.5 tracking-normal">
+      <ruby>
+        {token.text}
+        <rt className="select-none text-[0.44em] leading-none tracking-normal">
           {syllables.map((s, idx) => (
             <span
               key={idx}
