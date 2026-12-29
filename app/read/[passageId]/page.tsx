@@ -80,6 +80,7 @@ export default function ReaderPage() {
   const tokenRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
   const idleTimerRef = useRef<number | null>(null);
   const gestureRef = useRef<GestureState | null>(null);
+  const readAloudSessionRef = useRef(0);
 
   // Keep latest state accessible in window pointer handlers
   const passageRef = useRef(passage);
@@ -144,6 +145,7 @@ export default function ReaderPage() {
     loadData();
 
     return () => {
+      readAloudSessionRef.current += 1;
       stopSpeaking();
     };
   }, [passageId, navigate]);
@@ -596,6 +598,7 @@ export default function ReaderPage() {
   // Read aloud TTS sentence by sentence using splitSentences (stays in sync with token.sentenceIdx)
   const handleToggleReadAloud = () => {
     if (isPlayingAudio) {
+      readAloudSessionRef.current += 1;
       stopSpeaking();
       setIsPlayingAudio(false);
       setCurrentSentenceIdx(null);
@@ -606,10 +609,13 @@ export default function ReaderPage() {
     const sentences = splitSentences(passage.text);
     if (sentences.length === 0) return;
 
+    const session = ++readAloudSessionRef.current;
     setIsPlayingAudio(true);
     let idx = 0;
 
     const playNext = () => {
+      if (readAloudSessionRef.current !== session) return;
+
       if (idx >= sentences.length) {
         setIsPlayingAudio(false);
         setCurrentSentenceIdx(null);
@@ -621,10 +627,12 @@ export default function ReaderPage() {
         rate: settings?.ttsSpeed ?? 0.9,
         voiceName: settings?.ttsVoice,
         onEnd: () => {
+          if (readAloudSessionRef.current !== session) return;
           idx++;
           playNext();
         },
         onError: () => {
+          if (readAloudSessionRef.current !== session) return;
           setIsPlayingAudio(false);
           setCurrentSentenceIdx(null);
         },

@@ -6,14 +6,16 @@ export interface SpeakOptions {
   onError?: (err: unknown) => void;
 }
 
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+
 export function speakChinese(text: string, options: SpeakOptions = {}) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     console.warn('Speech synthesis not supported in this environment');
     return;
   }
 
-  // Cancel any ongoing speech
-  window.speechSynthesis.cancel();
+  // Detach callbacks and cancel any ongoing speech cleanly
+  stopSpeaking();
 
   if (!text) return;
 
@@ -36,17 +38,29 @@ export function speakChinese(text: string, options: SpeakOptions = {}) {
     }
   }
 
-  if (options.onEnd) {
-    utterance.onend = options.onEnd;
-  }
-  if (options.onError) {
-    utterance.onerror = options.onError;
-  }
+  utterance.onend = () => {
+    if (activeUtterance === utterance) {
+      activeUtterance = null;
+    }
+    options.onEnd?.();
+  };
+  utterance.onerror = err => {
+    if (activeUtterance === utterance) {
+      activeUtterance = null;
+    }
+    options.onError?.(err);
+  };
 
+  activeUtterance = utterance;
   window.speechSynthesis.speak(utterance);
 }
 
 export function stopSpeaking() {
+  if (activeUtterance) {
+    activeUtterance.onend = null;
+    activeUtterance.onerror = null;
+    activeUtterance = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
