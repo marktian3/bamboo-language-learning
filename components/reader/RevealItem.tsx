@@ -12,6 +12,7 @@ interface RevealItemProps {
   sentences?: SentenceSpan[];
   glossItem?: GlossItem | null;
   existingWord?: Word | null;
+  hasApiKey: boolean;
   isSelected: boolean;
   onSelect: () => void;
   onToggleAddToBank: (checked: boolean) => void;
@@ -31,6 +32,7 @@ export const RevealItem = React.forwardRef<HTMLDivElement, RevealItemProps>(
       sentences,
       glossItem,
       existingWord,
+      hasApiKey,
       isSelected,
       onSelect,
       onToggleAddToBank,
@@ -55,6 +57,9 @@ export const RevealItem = React.forwardRef<HTMLDivElement, RevealItemProps>(
 
     const isName = glossItem?.type === 'name';
     const addToBankChecked = mark.addToBank ?? !isName;
+    const showFallbackBadge = hasApiKey && Boolean(glossItem?.isDictionaryFallback);
+    const showBreakdown =
+      mark.surface.length > 1 && Boolean(glossItem?.breakdown && glossItem.breakdown.length > 0);
 
     return (
       <div
@@ -63,47 +68,64 @@ export const RevealItem = React.forwardRef<HTMLDivElement, RevealItemProps>(
         onMouseEnter={() => onHover(true)}
         onMouseLeave={() => onHover(false)}
         className={cn(
-          'p-4 rounded-xl border transition-all text-xs space-y-3 bg-[var(--surface)] cursor-pointer',
+          'p-3.5 rounded-xl border transition-all text-xs space-y-2 bg-[var(--surface)] cursor-pointer',
           isSelected ? 'border-[var(--primary)] ring-1 ring-[var(--primary)] shadow-sm' : 'border-[var(--border)]',
           'hover:border-[var(--primary)]/50'
         )}
       >
-        {/* Header: Word, Add to Bank Checkbox & Unmark */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-serif text-2xl font-bold text-[var(--ink)]">
-                {mark.surface}
-              </span>
-              {existingWord && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--primary-tint)] text-[var(--primary)] font-semibold">
-                  In bank · seen {existingWord.encounters || 1}×
+        {/* Row 1: Hanzi + Pinyin + Audio on left; Save/Review + Unmark on right */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2 flex-wrap min-w-0">
+            <span className="font-serif text-xl font-bold text-[var(--ink)] leading-none">
+              {mark.surface}
+            </span>
+
+            <div className="inline-flex flex-wrap items-baseline gap-1 font-serif text-sm font-semibold">
+              {syllables.map((s, idx) => (
+                <span
+                  key={idx}
+                  style={{
+                    color: toneColorsEnabled ? getToneColor(s.tone) : 'var(--ink-muted)',
+                  }}
+                >
+                  {s.syllable}
                 </span>
-              )}
-              {glossItem?.isDictionaryFallback && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--peek-bg)] text-[var(--peek)] font-semibold">
-                  dictionary
-                </span>
-              )}
+              ))}
             </div>
-            <p className="text-xs text-[var(--ink-muted)] leading-relaxed italic">
-              &ldquo;{snippet.hasLeadingEllipsis ? '…' : ''}
-              {snippet.prefix}
-              <span className="font-bold not-italic text-[var(--mark)]">{mark.surface}</span>
-              {snippet.suffix}
-              {snippet.hasTrailingEllipsis ? '…' : ''}&rdquo;
-            </p>
+
+            <button
+              type="button"
+              onClick={handlePlayAudio}
+              className="p-1 -my-1 rounded text-[var(--ink-muted)] hover:text-[var(--primary)] hover:bg-[var(--surface-hover)] transition self-center"
+              title="Play pronunciation"
+              aria-label={`Play pronunciation for ${mark.surface}`}
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+            </button>
+
+            {showFallbackBadge && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--peek-bg)] text-[var(--peek)] font-semibold self-center">
+                dictionary
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-            <label className="flex items-center gap-1.5 cursor-pointer text-xs font-medium text-[var(--ink)] select-none">
+            <label
+              className="flex items-center gap-1.5 cursor-pointer text-xs font-medium text-[var(--ink)] select-none"
+              title={
+                existingWord
+                  ? 'Already in Word Bank — check to review sooner'
+                  : 'Add to Word Bank on finish'
+              }
+            >
               <input
                 type="checkbox"
                 checked={addToBankChecked}
                 onChange={e => onToggleAddToBank(e.target.checked)}
-                className="rounded accent-[var(--primary)] w-4 h-4 cursor-pointer"
+                className="rounded accent-[var(--primary)] w-3.5 h-3.5 cursor-pointer"
               />
-              <span>{existingWord ? 'Review sooner' : 'Save'}</span>
+              <span>{existingWord ? 'Review' : 'Save'}</span>
             </label>
             {onUnmark && (
               <button
@@ -119,11 +141,11 @@ export const RevealItem = React.forwardRef<HTMLDivElement, RevealItemProps>(
           </div>
         </div>
 
-        {/* Suggested Segmentation Banner */}
+        {/* Suggested Segmentation Banner (AI mode) */}
         {glossItem?.segmentation && !glossItem.segmentation.ok && glossItem.segmentation.suggested && (
           <div
             onClick={e => e.stopPropagation()}
-            className="p-2 rounded-lg bg-[var(--peek-bg)]/60 border border-[var(--peek)]/40 flex items-center justify-between gap-2 text-xs text-[var(--ink)]"
+            className="px-2.5 py-1.5 rounded-lg bg-[var(--peek-bg)]/60 border border-[var(--peek)]/40 flex items-center justify-between gap-2 text-xs text-[var(--ink)]"
           >
             <span className="flex items-center gap-1">
               <AlertCircle className="w-3.5 h-3.5 text-[var(--peek)] shrink-0" />
@@ -141,87 +163,69 @@ export const RevealItem = React.forwardRef<HTMLDivElement, RevealItemProps>(
           </div>
         )}
 
-        {/* Definition & Details */}
-        <div className="space-y-3 pt-2 border-t border-[var(--border)]">
-          {/* Pinyin and Audio */}
-          <div className="flex items-center justify-between">
-            <div className="flex flex-wrap gap-1 font-serif text-base font-semibold">
-              {syllables.map((s, idx) => (
+        {/* Row 2: Gloss (inline secondary senses for dictionary; contextual box reserved for AI) */}
+        <div className="text-sm leading-snug text-[var(--ink)]">
+          <span className="font-bold">{glossItem?.gloss || 'Loading definition...'}</span>
+          {glossItem?.isDictionaryFallback && glossItem.inContext && (
+            <span className="text-xs font-normal text-[var(--ink-muted)]">
+              {' · '}
+              {glossItem.inContext}
+            </span>
+          )}
+        </div>
+
+        {!glossItem?.isDictionaryFallback && glossItem?.inContext && (
+          <div className="text-xs text-[var(--ink)] leading-relaxed bg-[var(--bg)] px-2.5 py-1.5 rounded-lg border border-[var(--border)]">
+            <span className="font-semibold text-[var(--ink-muted)]">Here: </span>
+            {glossItem.inContext}
+          </div>
+        )}
+
+        {/* Row 3: Per-character breakdown & optional AI meta chips */}
+        {(showBreakdown || glossItem?.pos || glossItem?.register || glossItem?.type) && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+            {showBreakdown &&
+              glossItem!.breakdown.map((b, idx) => (
                 <span
                   key={idx}
-                  style={{
-                    color: toneColorsEnabled ? getToneColor(s.tone) : 'var(--ink)',
-                  }}
+                  className="inline-flex items-center gap-1 bg-[var(--surface-hover)] px-1.5 py-0.5 rounded"
                 >
-                  {s.syllable}
-                </span>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={handlePlayAudio}
-              className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--primary)] hover:bg-[var(--surface-hover)]"
-              title="Play pronunciation"
-            >
-              <Volume2 className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Short Gloss */}
-          <div className="text-sm font-bold text-[var(--ink)] leading-snug">
-            {glossItem?.gloss || 'Loading definition...'}
-          </div>
-
-          {/* In Context Explanation / Additional Senses */}
-          {glossItem?.inContext && (
-            <div className="text-xs text-[var(--ink)] leading-relaxed bg-[var(--bg)] p-2.5 rounded-lg border border-[var(--border)]">
-              <span className="font-semibold text-[var(--ink-muted)]">
-                {glossItem.isDictionaryFallback ? 'Also: ' : 'Here: '}
-              </span>
-              {glossItem.inContext}
-            </div>
-          )}
-
-          {/* Per-character breakdown */}
-          {glossItem?.breakdown && glossItem.breakdown.length > 0 && (
-            <div className="flex flex-wrap gap-2 text-xs text-[var(--ink-muted)]">
-              {glossItem.breakdown.map((b, idx) => (
-                <span key={idx} className="flex items-center gap-1 bg-[var(--surface-hover)] px-2 py-0.5 rounded">
                   <strong className="text-[var(--ink)] font-serif">{b.char}</strong>
                   <span>{b.meaning}</span>
                 </span>
               ))}
-            </div>
-          )}
+            {glossItem?.pos && (
+              <span className="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--ink-muted)]">
+                {glossItem.pos}
+              </span>
+            )}
+            {glossItem?.register && (
+              <span className="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--ink-muted)]">
+                {glossItem.register}
+              </span>
+            )}
+            {glossItem?.type && (
+              <span className="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--ink-muted)]">
+                {glossItem.type}
+              </span>
+            )}
+          </div>
+        )}
 
-          {/* Meta Chips: POS, Register, Type */}
-          {(glossItem?.pos || glossItem?.register || glossItem?.type) && (
-            <div className="flex flex-wrap gap-1.5 text-[11px]">
-              {glossItem?.pos && (
-                <span className="px-2 py-0.5 rounded bg-[var(--surface-hover)] text-[var(--ink-muted)] font-medium">
-                  {glossItem.pos}
-                </span>
-              )}
-              {glossItem?.register && (
-                <span className="px-2 py-0.5 rounded bg-[var(--surface-hover)] text-[var(--ink-muted)] font-medium">
-                  {glossItem.register}
-                </span>
-              )}
-              {glossItem?.type && (
-                <span className="px-2 py-0.5 rounded bg-[var(--surface-hover)] text-[var(--ink-muted)] font-medium">
-                  {glossItem.type}
-                </span>
-              )}
-            </div>
-          )}
+        {glossItem?.note && (
+          <p className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
+            Note: {glossItem.note}
+          </p>
+        )}
 
-          {/* Note */}
-          {glossItem?.note && (
-            <p className="text-xs text-[var(--ink-muted)] italic leading-relaxed">
-              Note: {glossItem.note}
-            </p>
-          )}
-        </div>
+        {/* Row 4: Clean non-italic Chinese sentence context */}
+        <p className="font-serif text-xs text-[var(--ink-muted)] leading-snug line-clamp-1 pt-0.5">
+          “{snippet.hasLeadingEllipsis ? '…' : ''}
+          {snippet.prefix}
+          <span className="font-semibold text-[var(--mark)]">{mark.surface}</span>
+          {snippet.suffix}
+          {snippet.hasTrailingEllipsis ? '…' : ''}”
+        </p>
       </div>
     );
   }

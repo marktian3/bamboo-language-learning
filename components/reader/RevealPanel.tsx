@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { type Mark, type GlossItem, type Word } from '@/lib/db';
 import { RevealItem } from './RevealItem';
 import { splitSentences } from '@/lib/segment/sentences';
@@ -151,18 +152,22 @@ export function RevealPanel({
           </div>
         </div>
 
-        {/* Dictionary mode banner if no key */}
+        {/* Compact 1-line Dictionary mode banner if no key */}
         {!hasApiKey && (
-          <div className="px-4 py-2.5 bg-[var(--peek-bg)]/50 border-b border-[var(--peek)]/30 text-xs text-[var(--ink)] flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-[var(--peek)] shrink-0 mt-0.5" />
-            <p>
-              <strong>Dictionary mode:</strong> Add an API key in Settings for contextual AI explanations.
-            </p>
+          <div className="px-3.5 py-1.5 bg-[var(--peek-bg)]/40 border-b border-[var(--peek)]/25 text-[11px] text-[var(--ink-muted)] flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 text-[var(--peek)] shrink-0" />
+            <span className="truncate">
+              <strong className="text-[var(--ink)]">Dictionary mode</strong> · Add an API key in{' '}
+              <Link to="/settings" className="underline text-[var(--ink)] hover:text-[var(--primary)]">
+                Settings
+              </Link>{' '}
+              for AI context
+            </span>
           </div>
         )}
 
         {/* Items List */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
           {sortedMarks.length === 0 ? (
             <div className="py-12 text-center text-xs text-[var(--ink-muted)] space-y-1">
               <p className="font-medium text-[var(--ink)]">No words marked yet</p>
@@ -186,6 +191,7 @@ export function RevealPanel({
                   sentences={sentences}
                   glossItem={gloss}
                   existingWord={existingWord}
+                  hasApiKey={hasApiKey}
                   isSelected={isSelected}
                   onSelect={() => onSelectMark(mark.id, { scrollPassage: true })}
                   onToggleAddToBank={checked => onUpdateMark(mark.id, { addToBank: checked })}
