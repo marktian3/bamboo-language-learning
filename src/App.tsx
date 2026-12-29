@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { Navbar } from '@/components/nav/Navbar';
 import LibraryPage from '@/app/page';
+import LibraryFeedPage from '@/app/library/page';
 import ReaderPage from '@/app/read/[passageId]/page';
 import ReviewPage from '@/app/review/page';
 import WordBankPage from '@/app/words/page';
@@ -19,6 +20,7 @@ export default function App() {
         <Suspense fallback={<div className="p-8 text-center text-xs text-[var(--ink-muted)]">Loading...</div>}>
           <Routes>
             <Route path="/" element={<LibraryPage />} />
+            <Route path="/library" element={<LibraryFeedPage />} />
             <Route path="/read/:passageId" element={<ReaderPage />} />
             <Route path="/review" element={<ReviewPage />} />
             <Route path="/words" element={<WordBankPage />} />

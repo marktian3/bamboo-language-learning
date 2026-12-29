@@ -39,12 +39,12 @@ export function ReaderHeader({
       {/* Left: Back & Title */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <Link
-          to="/"
+          to={passage.sourceFeedId ? '/library' : '/'}
           className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] transition p-1.5 rounded-lg hover:bg-[var(--surface-hover)] shrink-0"
-          title="Return to Library"
+          title={passage.sourceFeedId ? 'Return to Library' : 'Return to Read'}
         >
           <ArrowLeft className="w-4 h-4" />
-          <span className="hidden sm:inline">Library</span>
+          <span className="hidden sm:inline">{passage.sourceFeedId ? 'Library' : 'Read'}</span>
         </Link>
 
         <span className="text-[var(--border)] hidden sm:inline shrink-0">|</span>

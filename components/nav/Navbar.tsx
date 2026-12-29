@@ -4,7 +4,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
-import { BookOpen, Layers, Sparkles, Settings as SettingsIcon, Info } from 'lucide-react';
+import { BookOpen, Layers, Sparkles, Settings as SettingsIcon, Info, PenLine } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function Navbar() {
@@ -38,9 +38,10 @@ export function Navbar() {
   }
 
   const navItems = [
-    { href: '/', label: 'Library', icon: BookOpen },
+    { href: '/', label: 'Read', icon: PenLine },
+    { href: '/library', label: 'Library', icon: BookOpen },
     { href: '/review', label: 'Review', icon: Sparkles, badge: dueCount },
-    { href: '/words', label: 'Word Bank', icon: Layers },
+    { href: '/words', label: 'Words', icon: Layers },
     { href: '/settings', label: 'Settings', icon: SettingsIcon },
   ];
 

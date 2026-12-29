@@ -846,7 +846,7 @@ export default function ReaderPage() {
               if (marks.length === 0) {
                 db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
                 setPassage({ ...passage, phase: 'completed', status: 'completed' });
-                navigate('/');
+                navigate(passage.sourceFeedId ? '/library' : '/');
               } else {
                 setShowFinishModal(true);
               }
@@ -915,6 +915,8 @@ export default function ReaderPage() {
           charCount={passage.text.length}
           newWordsCount={newWordsCount}
           reviewSoonerCount={reviewSoonerCount}
+          backDestination={passage.sourceFeedId ? '/library' : '/'}
+          backLabel={passage.sourceFeedId ? 'Back to Library' : 'Back to Read'}
           onClose={() => setShowFinishModal(false)}
           onConfirmFinish={handleConfirmFinish}
         />

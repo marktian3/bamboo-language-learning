@@ -167,7 +167,7 @@ export default function LibraryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border)] pb-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)] font-serif">
-            Library
+            Read
           </h1>
           <p className="text-sm text-[var(--ink-muted)] mt-1">
             Paste native Chinese articles, essays, or stories to read and learn.
@@ -204,17 +204,17 @@ export default function LibraryPage() {
 
       {/* New Passage Paste Card */}
       <div className="bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-base font-semibold text-[var(--ink)] flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-[var(--primary)]" /> New Passage
           </span>
-          <button
-            type="button"
-            onClick={handleLoadSample}
-            className="text-xs text-[var(--primary)] hover:underline font-medium"
+          <Link
+            to="/library"
+            className="text-xs text-[var(--primary)] hover:underline font-medium flex items-center gap-1"
           >
-            Load sample (朱自清《背影》)
-          </button>
+            <span>Browse curated Library</span>
+            <ArrowRight className="w-3 h-3" />
+          </Link>
         </div>
 
         <div className="relative">
@@ -281,15 +281,25 @@ export default function LibraryPage() {
             <div className="max-w-md mx-auto">
               <h3 className="font-semibold text-base text-[var(--ink)]">No passages yet</h3>
               <p className="text-xs text-[var(--ink-muted)] mt-1">
-                Paste an article or essay above, or try our sample reading to experience the 3-pass reading method.
+                Paste an article or essay above, or pick a curated story from the Library.
               </p>
             </div>
-            <button
-              onClick={handleLoadSample}
-              className="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary-tint)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white transition"
-            >
-              Try a sample passage
-            </button>
+            <div className="flex items-center justify-center gap-3">
+              <Link
+                to="/library"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition inline-flex items-center gap-1.5"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Browse Library</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleLoadSample}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary-tint)] text-[var(--primary)] hover:opacity-90 transition"
+              >
+                Load sample text
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

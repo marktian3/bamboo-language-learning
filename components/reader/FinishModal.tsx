@@ -8,6 +8,8 @@ interface FinishModalProps {
   charCount: number;
   newWordsCount: number;
   reviewSoonerCount: number;
+  backDestination?: '/' | '/library';
+  backLabel?: string;
   onClose: () => void;
   onConfirmFinish: () => Promise<void>;
 }
@@ -16,13 +18,15 @@ export function FinishModal({
   charCount,
   newWordsCount,
   reviewSoonerCount,
+  backDestination = '/',
+  backLabel = 'Back to Read',
   onClose,
   onConfirmFinish,
 }: FinishModalProps) {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = React.useState(false);
 
-  const handleFinishAndGo = async (destination: '/' | '/review') => {
+  const handleFinishAndGo = async (destination: '/' | '/library' | '/review') => {
     setSubmitting(true);
     await onConfirmFinish();
     navigate(destination);
@@ -71,12 +75,12 @@ export function FinishModal({
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           <button
-            onClick={() => handleFinishAndGo('/')}
+            onClick={() => handleFinishAndGo(backDestination)}
             disabled={submitting}
             className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-hover)] text-[var(--ink)] transition flex items-center justify-center gap-1.5"
           >
             <BookOpen className="w-4 h-4" />
-            <span>Back to Library</span>
+            <span>{backLabel}</span>
           </button>
 
           <button
