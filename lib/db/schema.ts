@@ -12,6 +12,7 @@ export type Token = {
 
 export type Passage = {
   id: string;
+  sourceFeedId?: string;
   title: string;
   text: string;
   tokens: Token[];
@@ -201,6 +202,9 @@ export class BambooDB extends Dexie {
       translationCache: 'key',
       settings: 'id',
       dict: 'key',
+    });
+    this.version(2).stores({
+      passages: 'id, sourceFeedId, phase, status, createdAt, updatedAt, lastOpenedAt',
     });
   }
 }
