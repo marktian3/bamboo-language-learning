@@ -25,6 +25,7 @@
 
 ## Engineering Standards
 
+- **Prioritize optimal language acquisition:** Ground product and UI/UX decisions in Second Language Acquisition (SLA) principles — protecting reading flow, encouraging contextual inference ("desirable difficulty"), bridging Chinese character-to-sound gaps before falling back to English, and anchoring review to authentic sentence context — rather than zero-friction passive shortcuts that weaken retention.
 - **Best-practice architecture over quick fixes:** Default to standard, maintainable patterns (semantic HTML, atomic Dexie transactions, strict Zod validation, SSRF-guarded proxies) rather than temporary workarounds.
 - **Surface tradeoffs upfront:** When a simpler shortcut exists alongside the proper solution, explicitly state what the shortcut sacrifices and recommend the proper pattern unless the user asks for a quick throwaway test.
 - **Design for real-world deployments, not `localhost`:** Account for CORS, SSRF protection on user-supplied URLs, offline/slow networks, mobile touch viewports, and hosting limits (e.g., 25 MiB static asset limit).
