@@ -3,6 +3,7 @@ import { buildDictionaryFallbackGloss } from '@/lib/dict/cedict';
 import { DeepSeekProvider } from '@/lib/llm/deepseek';
 import { GLOSS_SYSTEM_PROMPT, TRANSLATE_SYSTEM_PROMPT } from '@/lib/llm/prompts';
 import { GlossResponseSchema, TranslateResponseSchema } from '@/lib/llm/schemas';
+import { getSentenceContext, splitSentences } from '@/lib/segment/sentences';
 
 // Simple fast string hash for cache keys
 export function generateHash(str: string): string {
@@ -166,15 +167,14 @@ export async function fetchGlossesForMarks(
     batches.push(marksNeedingFetch.slice(i, i + BATCH_SIZE));
   }
 
+  const sentences = splitSentences(passage.text);
+
   for (const batch of batches) {
     const words = batch.map(m => m.surface);
     const context = extractPassageContext(passage.text, words);
 
     const items = batch.map(m => {
-      const token = passage.tokens.find(t => t.start === m.start);
-      const sentenceText = token
-        ? passage.text.slice(Math.max(0, m.start - 20), Math.min(passage.text.length, m.end + 20))
-        : m.surface;
+      const sentenceText = getSentenceContext(passage.text, m.start, m.end, sentences);
       return {
         id: m.id,
         word: m.surface,
