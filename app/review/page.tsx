@@ -147,9 +147,9 @@ export default function ReviewPage() {
         handleRate(parseInt(e.key, 10) as 1 | 2 | 3 | 4);
       } else if (e.key === 'z' || e.key === 'Z') {
         handleUndo();
-      } else if (e.key === 's' || e.key === 'S') {
+      } else if (isAnswerShown && (e.key === 's' || e.key === 'S')) {
         handleSuspend();
-      } else if (e.key === 'k' || e.key === 'K') {
+      } else if (isAnswerShown && (e.key === 'k' || e.key === 'K')) {
         handleMarkAsKnown();
       }
     };
@@ -272,20 +272,6 @@ export default function ReviewPage() {
               <span>Undo (Z)</span>
             </button>
           )}
-          <button
-            onClick={handleSuspend}
-            className="hover:text-[var(--ink)] p-1 rounded hover:bg-[var(--surface-hover)]"
-            title="Suspend card (S)"
-          >
-            Suspend (S)
-          </button>
-          <button
-            onClick={handleMarkAsKnown}
-            className="hover:text-[var(--ink)] p-1 rounded hover:bg-[var(--surface-hover)]"
-            title="Mark as known (K)"
-          >
-            Known (K)
-          </button>
         </div>
       </div>
 
@@ -405,42 +391,64 @@ export default function ReviewPage() {
               Show answer (Space)
             </button>
           ) : (
-            <div className="grid grid-cols-4 gap-2 sm:gap-3">
-              {/* Again */}
-              <button
-                onClick={() => handleRate(1)}
-                className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-[var(--danger)] text-[var(--danger)] hover:bg-[var(--danger)]/10 font-semibold transition"
-              >
-                <span className="text-sm">Again (1)</span>
-                <span className="text-xs font-normal opacity-80">{intervalPreviews?.[1] || '1m'}</span>
-              </button>
+            <div className="space-y-3">
+              <div className="grid grid-cols-4 gap-2 sm:gap-3">
+                {/* Again */}
+                <button
+                  onClick={() => handleRate(1)}
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-[var(--danger)] text-[var(--danger)] hover:bg-[var(--danger)]/10 font-semibold transition"
+                >
+                  <span className="text-sm">Again (1)</span>
+                  <span className="text-xs font-normal opacity-80">{intervalPreviews?.[1] || '1m'}</span>
+                </button>
 
-              {/* Hard */}
-              <button
-                onClick={() => handleRate(2)}
-                className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-[var(--peek)] text-[var(--peek)] hover:bg-[var(--peek-bg)] font-semibold transition"
-              >
-                <span className="text-sm">Hard (2)</span>
-                <span className="text-xs font-normal opacity-80">{intervalPreviews?.[2] || '6m'}</span>
-              </button>
+                {/* Hard */}
+                <button
+                  onClick={() => handleRate(2)}
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-[var(--peek)] text-[var(--peek)] hover:bg-[var(--peek-bg)] font-semibold transition"
+                >
+                  <span className="text-sm">Hard (2)</span>
+                  <span className="text-xs font-normal opacity-80">{intervalPreviews?.[2] || '6m'}</span>
+                </button>
 
-              {/* Good */}
-              <button
-                onClick={() => handleRate(3)}
-                className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] font-semibold transition shadow-sm"
-              >
-                <span className="text-sm">Good (3)</span>
-                <span className="text-xs font-normal opacity-90">{intervalPreviews?.[3] || '10m'}</span>
-              </button>
+                {/* Good */}
+                <button
+                  onClick={() => handleRate(3)}
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] font-semibold transition shadow-sm"
+                >
+                  <span className="text-sm">Good (3)</span>
+                  <span className="text-xs font-normal opacity-90">{intervalPreviews?.[3] || '10m'}</span>
+                </button>
 
-              {/* Easy */}
-              <button
-                onClick={() => handleRate(4)}
-                className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-sky-600 dark:border-sky-400 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 font-semibold transition"
-              >
-                <span className="text-sm">Easy (4)</span>
-                <span className="text-xs font-normal opacity-80">{intervalPreviews?.[4] || '4d'}</span>
-              </button>
+                {/* Easy */}
+                <button
+                  onClick={() => handleRate(4)}
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-sky-600 dark:border-sky-400 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 font-semibold transition"
+                >
+                  <span className="text-sm">Easy (4)</span>
+                  <span className="text-xs font-normal opacity-80">{intervalPreviews?.[4] || '4d'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-4 pt-1 text-xs text-[var(--ink-muted)]">
+                <button
+                  type="button"
+                  onClick={handleMarkAsKnown}
+                  className="px-2.5 py-1 rounded-lg hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition"
+                  title="Mark as mastered and retire from reviews (K)"
+                >
+                  Mark as known (K)
+                </button>
+                <span className="text-[var(--border)]">·</span>
+                <button
+                  type="button"
+                  onClick={handleSuspend}
+                  className="px-2.5 py-1 rounded-lg hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition"
+                  title="Hide from reviews without marking known (S)"
+                >
+                  Pause card (S)
+                </button>
+              </div>
             </div>
           )}
         </div>
