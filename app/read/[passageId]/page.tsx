@@ -1,22 +1,54 @@
-'use client';
-
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { db, getSettings, updateSettings, type Passage, type Mark, type Token, type GlossItem, type AppSettings, type Word, type Context } from '@/lib/db';
+import {
+  db,
+  getSettings,
+  updateSettings,
+  type Passage,
+  type Mark,
+  type Token,
+  type GlossItem,
+  type AppSettings,
+  type Word,
+  type Context,
+} from '@/lib/db';
 import { ReaderHeader } from '@/components/reader/ReaderHeader';
 import { TokenSpan } from '@/components/reader/TokenSpan';
-import { MarkToolbar } from '@/components/reader/MarkToolbar';
+import { PeekPopover } from '@/components/reader/PeekPopover';
 import { RevealPanel } from '@/components/reader/RevealPanel';
 import { SentenceTranslation } from '@/components/reader/SentenceTranslation';
 import { FinishModal } from '@/components/reader/FinishModal';
 import { fetchGlossesForMarks } from '@/lib/llm/client';
 import { segmentTextWithDictionary } from '@/lib/segment/segmenter';
+import { splitSentences, getSentenceContext } from '@/lib/segment/sentences';
 import { getWordPinyin } from '@/lib/dict/pinyin';
 import { createNewCard } from '@/lib/srs/fsrs';
 import { speakChinese, stopSpeaking } from '@/lib/tts/speak';
 import { nanoid } from 'nanoid';
-import { Play, Square, Check, ArrowRight } from 'lucide-react';
+import { Play, Square, Check, BookMarked } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+interface ActivePeekState {
+  markId: string;
+  tokenId: string;
+  anchorRect: DOMRect;
+}
+
+interface GestureState {
+  pointerId: number;
+  pointerType: string;
+  startTokenIdx: number;
+  currentTokenIdx: number;
+  startParagraphIdx: number;
+  startX: number;
+  startY: number;
+  isDragging: boolean;
+  longPressFired: boolean;
+  longPressTimer: number | null;
+}
+
+const LONG_PRESS_MS = 400;
+const DRAG_THRESHOLD_PX = 8;
 
 export default function ReaderPage() {
   const params = useParams();
@@ -29,19 +61,35 @@ export default function ReaderPage() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [glosses, setGlosses] = useState<Map<string, GlossItem>>(new Map());
   const [wordsMap, setWordsMap] = useState<Map<string, Word>>(new Map());
-  const [activeToolbarTokenId, setActiveToolbarTokenId] = useState<string | null>(null);
+
+  // Modeless reader UI state (infer-first defaults: drawer closed, pinyin off)
+  const [isWordsOpen, setIsWordsOpen] = useState(false);
+  const [showPinyin, setShowPinyin] = useState(false);
+  const [activePeek, setActivePeek] = useState<ActivePeekState | null>(null);
   const [selectedPanelMarkId, setSelectedPanelMarkId] = useState<string | null>(null);
   const [hoveredMarkId, setHoveredMarkId] = useState<string | null>(null);
-  const [isRevealOpen, setIsRevealOpen] = useState(false);
   const [showFinishModal, setShowFinishModal] = useState(false);
+  const [dragRange, setDragRange] = useState<[number, number] | null>(null);
 
   // Read aloud (TTS) state
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [currentSentenceIdx, setCurrentSentenceIdx] = useState<number | null>(null);
 
-  // Token refs for positioning
+  // Refs for scroll sync, positioning, and pointer gestures
   const tokenRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
-  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
+  const gestureRef = useRef<GestureState | null>(null);
+
+  // Keep latest state accessible in window pointer handlers
+  const passageRef = useRef(passage);
+  const marksRef = useRef(marks);
+  const isWordsOpenRef = useRef(isWordsOpen);
+
+  useEffect(() => {
+    passageRef.current = passage;
+    marksRef.current = marks;
+    isWordsOpenRef.current = isWordsOpen;
+  }, [passage, marks, isWordsOpen]);
 
   // 1. Load passage, marks, settings, and existing word bank
   useEffect(() => {
@@ -52,7 +100,6 @@ export default function ReaderPage() {
         return;
       }
 
-      // Re-segment with dictionary validation so non-dictionary chunks are resolved
       const validatedTokens = await segmentTextWithDictionary(p.text, p.merges);
       const now = Date.now();
       await db.passages.update(passageId, { tokens: validatedTokens, lastOpenedAt: now });
@@ -82,7 +129,6 @@ export default function ReaderPage() {
       const s = await getSettings();
       setSettings(s);
 
-      // Load words to check existing bank
       const allWords = await db.words.toArray();
       const map = new Map<string, Word>();
       for (const w of allWords) {
@@ -90,12 +136,6 @@ export default function ReaderPage() {
       }
       setWordsMap(map);
 
-      // Open reveal panel if phase is revealed
-      if (p.phase === 'revealed') {
-        setIsRevealOpen(true);
-      }
-
-      // Restore scroll
       if (p.scrollY > 0) {
         window.scrollTo({ top: p.scrollY });
       }
@@ -107,7 +147,7 @@ export default function ReaderPage() {
     };
   }, [passageId, navigate]);
 
-  // Save scroll position on leave / scroll
+  // Save scroll position on scroll
   useEffect(() => {
     const handleScroll = () => {
       if (passage) {
@@ -118,13 +158,13 @@ export default function ReaderPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [passage, passageId]);
 
-  // Background prefetch (§6.3): when reveal is open fetch immediately; otherwise after 3s idle
+  // Prefetch glosses immediately when Words drawer or Peek is open; otherwise after 3s idle
   useEffect(() => {
     if (!passage || marks.length === 0) return;
 
-    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
-    const delay = isRevealOpen ? 0 : 3000;
-    idleTimerRef.current = setTimeout(async () => {
+    if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+    const delay = isWordsOpen || activePeek ? 0 : 3000;
+    idleTimerRef.current = window.setTimeout(async () => {
       try {
         const fetched = await fetchGlossesForMarks(passage, marks);
         setGlosses(prev => new Map([...prev, ...fetched]));
@@ -134,11 +174,11 @@ export default function ReaderPage() {
     }, delay);
 
     return () => {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
-  }, [passage, marks, isRevealOpen]);
+  }, [passage, marks, isWordsOpen, activePeek]);
 
-  // Marks map by start offset for fast lookup
+  // Marks lookup map by start offset
   const marksByStart = useMemo(() => {
     const map = new Map<number, Mark>();
     for (const m of marks) {
@@ -147,139 +187,337 @@ export default function ReaderPage() {
     return map;
   }, [marks]);
 
-  // Group tokens into sentences and paragraphs for structured reading layout
+  // Group tokens into paragraphs while preserving their global token index
   const paragraphs = useMemo(() => {
     if (!passage) return [];
-    const pMap = new Map<number, Token[]>();
-    for (const t of passage.tokens) {
+    const pMap = new Map<number, { token: Token; globalIdx: number }[]>();
+    passage.tokens.forEach((t, idx) => {
       const list = pMap.get(t.paragraphIdx) || [];
-      list.push(t);
+      list.push({ token: t, globalIdx: idx });
       pMap.set(t.paragraphIdx, list);
-    }
+    });
     return Array.from(pMap.values());
   }, [passage]);
 
-  // Mark / Unmark handlers
-  const handleToggleMark = async (token: Token) => {
-    if (!passage) return;
-    const existing = marksByStart.get(token.start);
+  // Unmark a word (and restore default word boundaries if it was a custom drag-merged span)
+  const handleUnmark = useCallback(async (markId: string) => {
+    const currentPassage = passageRef.current;
+    const target = marksRef.current.find(m => m.id === markId);
+    if (!target) return;
 
-    if (existing) {
-      // If already marked, open toolbar
-      setActiveToolbarTokenId(token.id);
-    } else {
-      // Mark word
+    if (activePeek?.markId === markId) {
+      setActivePeek(null);
+    }
+    if (selectedPanelMarkId === markId) {
+      setSelectedPanelMarkId(null);
+    }
+
+    if (currentPassage) {
+      const hasCustomMerge = currentPassage.merges.some(
+        m => m.start === target.start && m.end === target.end
+      );
+      if (hasCustomMerge) {
+        const remainingMerges = currentPassage.merges.filter(
+          m => !(m.start === target.start && m.end === target.end)
+        );
+        const resegmented = await segmentTextWithDictionary(currentPassage.text, remainingMerges);
+        await db.transaction('rw', [db.passages, db.marks], async () => {
+          await db.passages.update(currentPassage.id, {
+            tokens: resegmented,
+            merges: remainingMerges,
+            updatedAt: Date.now(),
+          });
+          await db.marks.delete(markId);
+        });
+        setPassage({ ...currentPassage, tokens: resegmented, merges: remainingMerges });
+        setMarks(prev => prev.filter(m => m.id !== markId));
+        return;
+      }
+    }
+
+    await db.marks.delete(markId);
+    setMarks(prev => prev.filter(m => m.id !== markId));
+  }, [activePeek?.markId, selectedPanelMarkId]);
+
+  // Create a new mark for a single token
+  const createMarkForToken = useCallback(
+    async (token: Token, initialPeek: Mark['peek'] = 'none'): Promise<Mark | null> => {
+      const currentPassage = passageRef.current;
+      if (!currentPassage) return null;
+
       const newMark: Mark = {
         id: nanoid(10),
-        passageId: passage.id,
+        passageId: currentPassage.id,
         start: token.start,
         end: token.end,
         surface: token.text,
         sentenceIdx: token.sentenceIdx,
-        peek: 'none',
+        peek: initialPeek,
         addToBank: true,
         createdAt: Date.now(),
       };
       await db.marks.add(newMark);
       setMarks(prev => [...prev, newMark]);
+      return newMark;
+    },
+    []
+  );
 
-      // If lookupStyle is instant, open toolbar immediately
-      if (settings?.lookupStyle === 'instant') {
-        setActiveToolbarTokenId(token.id);
+  // Single tap on a token:
+  // - Unmarked -> mark immediately (no popup)
+  // - Marked + drawer closed -> unmark immediately
+  // - Marked + drawer open -> select & scroll drawer to that word's card
+  const handleTapToken = useCallback(
+    async (token: Token) => {
+      setActivePeek(null);
+      const existing = marksRef.current.find(m => m.start === token.start);
+
+      if (existing) {
+        if (isWordsOpenRef.current) {
+          setSelectedPanelMarkId(existing.id);
+        } else {
+          await handleUnmark(existing.id);
+        }
+      } else {
+        const created = await createMarkForToken(token, 'none');
+        if (created && isWordsOpenRef.current) {
+          setSelectedPanelMarkId(created.id);
+        }
       }
+    },
+    [createMarkForToken, handleUnmark]
+  );
+
+  // Horizontal drag across tokens: merge & mark that exact character range
+  const handleMarkRange = useCallback(async (startIdx: number, endIdx: number) => {
+    const currentPassage = passageRef.current;
+    if (!currentPassage) return;
+
+    const minIdx = Math.max(0, Math.min(startIdx, endIdx));
+    const maxIdx = Math.min(currentPassage.tokens.length - 1, Math.max(startIdx, endIdx));
+
+    // Trim leading/trailing non-word punctuation from the dragged span
+    let firstWordIdx = minIdx;
+    while (firstWordIdx <= maxIdx && !currentPassage.tokens[firstWordIdx].isWord) {
+      firstWordIdx++;
     }
-  };
-
-  const handleUnmark = async (markId: string) => {
-    await db.marks.delete(markId);
-    setMarks(prev => prev.filter(m => m.id !== markId));
-    setActiveToolbarTokenId(null);
-  };
-
-  // Extend / Split user overrides (§6.2, §6.3)
-  const handleExtend = async (mark: Mark, direction: 'left' | 'right') => {
-    if (!passage) return;
-    const tokens = passage.tokens;
-    const tokenIdx = tokens.findIndex(t => t.start === mark.start);
-    if (tokenIdx === -1) return;
-
-    let newStart = mark.start;
-    let newEnd = mark.end;
-
-    if (direction === 'left' && tokenIdx > 0) {
-      newStart = tokens[tokenIdx - 1].start;
-    } else if (direction === 'right' && tokenIdx < tokens.length - 1) {
-      newEnd = tokens[tokenIdx + 1].end;
+    let lastWordIdx = maxIdx;
+    while (lastWordIdx >= firstWordIdx && !currentPassage.tokens[lastWordIdx].isWord) {
+      lastWordIdx--;
     }
+    if (firstWordIdx > lastWordIdx) return;
 
-    const newSurface = passage.text.slice(newStart, newEnd);
-    const newMerges = [...passage.merges, { start: newStart, end: newEnd }];
-    const resegmented = await segmentTextWithDictionary(passage.text, newMerges);
+    const newStart = currentPassage.tokens[firstWordIdx].start;
+    const newEnd = currentPassage.tokens[lastWordIdx].end;
+    const newSurface = currentPassage.text.slice(newStart, newEnd);
+    const sentenceIdx = currentPassage.tokens[firstWordIdx].sentenceIdx;
+
+    // Replace any overlapping custom merges and marks within [newStart, newEnd)
+    const remainingMerges = currentPassage.merges.filter(
+      m => m.end <= newStart || m.start >= newEnd
+    );
+    const updatedMerges = [...remainingMerges, { start: newStart, end: newEnd }];
+    const resegmented = await segmentTextWithDictionary(currentPassage.text, updatedMerges);
+
+    const overlappingMarks = marksRef.current.filter(
+      m => !(m.end <= newStart || m.start >= newEnd)
+    );
+    const overlappingIds = overlappingMarks.map(m => m.id);
+
+    const newMark: Mark = {
+      id: nanoid(10),
+      passageId: currentPassage.id,
+      start: newStart,
+      end: newEnd,
+      surface: newSurface,
+      sentenceIdx,
+      peek: 'none',
+      addToBank: true,
+      createdAt: Date.now(),
+    };
 
     await db.transaction('rw', [db.passages, db.marks], async () => {
-      await db.passages.update(passage.id, {
+      await db.passages.update(currentPassage.id, {
         tokens: resegmented,
-        merges: newMerges,
+        merges: updatedMerges,
         updatedAt: Date.now(),
       });
-      await db.marks.update(mark.id, {
-        start: newStart,
-        end: newEnd,
-        surface: newSurface,
-      });
+      if (overlappingIds.length > 0) {
+        await db.marks.bulkDelete(overlappingIds);
+      }
+      await db.marks.add(newMark);
     });
 
-    setPassage({ ...passage, tokens: resegmented, merges: newMerges });
-    setMarks(prev =>
-      prev.map(m => (m.id === mark.id ? { ...m, start: newStart, end: newEnd, surface: newSurface } : m))
-    );
-    setActiveToolbarTokenId(null);
-  };
+    const removedSet = new Set(overlappingIds);
+    setPassage({ ...currentPassage, tokens: resegmented, merges: updatedMerges });
+    setMarks(prev => [...prev.filter(m => !removedSet.has(m.id)), newMark]);
+    if (isWordsOpenRef.current) {
+      setSelectedPanelMarkId(newMark.id);
+    }
+  }, []);
 
-  const handleSplit = async (mark: Mark) => {
-    if (!passage) return;
-    // Remove merge overrides overlapping this mark
-    const remainingMerges = passage.merges.filter(
-      m => !(m.start >= mark.start && m.end <= mark.end)
-    );
-    const resegmented = await segmentTextWithDictionary(passage.text, remainingMerges);
+  // Triggered on 400ms long-press: auto-mark + show Pinyin-only PeekPopover
+  const handleLongPressToken = useCallback(
+    async (token: Token) => {
+      const tokenEl = tokenRefs.current.get(token.id);
+      if (!tokenEl) return;
 
-    await db.transaction('rw', [db.passages, db.marks], async () => {
-      await db.passages.update(passage.id, {
-        tokens: resegmented,
-        merges: remainingMerges,
-        updatedAt: Date.now(),
+      let mark = marksRef.current.find(m => m.start === token.start);
+      if (!mark) {
+        const created = await createMarkForToken(token, 'pinyin');
+        if (!created) return;
+        mark = created;
+      } else if (mark.peek === 'none') {
+        await db.marks.update(mark.id, { peek: 'pinyin' });
+        mark = { ...mark, peek: 'pinyin' };
+        setMarks(prev => prev.map(m => (m.id === mark!.id ? { ...m, peek: 'pinyin' } : m)));
+      }
+
+      setActivePeek({
+        markId: mark.id,
+        tokenId: token.id,
+        anchorRect: tokenEl.getBoundingClientRect(),
       });
-      await db.marks.delete(mark.id);
-    });
+    },
+    [createMarkForToken]
+  );
 
-    setPassage({ ...passage, tokens: resegmented, merges: remainingMerges });
-    setMarks(prev => prev.filter(m => m.id !== mark.id));
-    setActiveToolbarTokenId(null);
-  };
+  // Pointer down on a word token starts tap / horizontal-drag / long-press detection
+  const handleTokenPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLSpanElement>, token: Token, tokenIdx: number) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-  // Phase Transitions
-  const handleTransitionToReveal = async () => {
-    if (!passage) return;
-    await db.passages.update(passage.id, { phase: 'revealed', status: 'revealed' });
-    setPassage({ ...passage, phase: 'revealed', status: 'revealed' });
-    setIsRevealOpen(true);
+      // Cancel any stale gesture
+      if (gestureRef.current?.longPressTimer) {
+        window.clearTimeout(gestureRef.current.longPressTimer);
+      }
 
-    // Fetch glosses for all marks
-    const fetched = await fetchGlossesForMarks(passage, marks);
-    setGlosses(prev => new Map([...prev, ...fetched]));
-  };
+      const timer = window.setTimeout(() => {
+        const g = gestureRef.current;
+        if (!g || g.isDragging) return;
+        g.longPressFired = true;
+        g.longPressTimer = null;
+        handleLongPressToken(token);
+      }, LONG_PRESS_MS);
 
-  const handleTransitionToReRead = async () => {
-    if (!passage) return;
-    await db.passages.update(passage.id, { phase: 'pass2', status: 'pass2' });
-    setPassage({ ...passage, phase: 'pass2', status: 'pass2' });
-    setIsRevealOpen(false);
-  };
+      gestureRef.current = {
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        startTokenIdx: tokenIdx,
+        currentTokenIdx: tokenIdx,
+        startParagraphIdx: token.paragraphIdx,
+        startX: e.clientX,
+        startY: e.clientY,
+        isDragging: false,
+        longPressFired: false,
+        longPressTimer: timer,
+      };
+    },
+    [handleLongPressToken]
+  );
 
-  // Finish Reading & Persist Word Bank (§6.5, §6.6)
+  // Window pointermove / pointerup listeners for drag-highlighting and tap resolution
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const g = gestureRef.current;
+      if (!g || g.pointerId !== e.pointerId || g.longPressFired) return;
+
+      const dx = e.clientX - g.startX;
+      const dy = e.clientY - g.startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > DRAG_THRESHOLD_PX) {
+        if (g.longPressTimer) {
+          window.clearTimeout(g.longPressTimer);
+          g.longPressTimer = null;
+        }
+
+        // On touch devices, let vertical scrolling win naturally
+        if (!g.isDragging && g.pointerType === 'touch' && Math.abs(dy) > Math.abs(dx)) {
+          gestureRef.current = null;
+          setDragRange(null);
+          return;
+        }
+
+        g.isDragging = true;
+
+        const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-token-idx]');
+        if (targetEl && passageRef.current) {
+          const idx = Number(targetEl.dataset.tokenIdx);
+          const hoveredToken = passageRef.current.tokens[idx];
+          if (hoveredToken && hoveredToken.paragraphIdx === g.startParagraphIdx) {
+            g.currentTokenIdx = idx;
+            setDragRange([
+              Math.min(g.startTokenIdx, idx),
+              Math.max(g.startTokenIdx, idx),
+            ]);
+          }
+        }
+      }
+    };
+
+    const handlePointerEnd = (e: PointerEvent) => {
+      const g = gestureRef.current;
+      if (!g || g.pointerId !== e.pointerId) return;
+
+      if (g.longPressTimer) {
+        window.clearTimeout(g.longPressTimer);
+        g.longPressTimer = null;
+      }
+
+      gestureRef.current = null;
+      setDragRange(null);
+
+      if (g.longPressFired || e.type === 'pointercancel') {
+        return;
+      }
+
+      const currentPassage = passageRef.current;
+      if (!currentPassage) return;
+
+      if (g.isDragging && g.startTokenIdx !== g.currentTokenIdx) {
+        handleMarkRange(g.startTokenIdx, g.currentTokenIdx);
+      } else {
+        const startToken = currentPassage.tokens[g.startTokenIdx];
+        if (startToken) {
+          handleTapToken(startToken);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+    };
+  }, [handleMarkRange, handleTapToken]);
+
+  // Two-way scroll sync: selecting a card in RevealPanel scrolls the passage to that token
+  const handleSelectPanelMark = useCallback(
+    (markId: string | null, options?: { scrollPassage?: boolean }) => {
+      setSelectedPanelMarkId(markId);
+      if (markId && options?.scrollPassage && passageRef.current) {
+        const mark = marksRef.current.find(m => m.id === markId);
+        if (mark) {
+          const token = passageRef.current.tokens.find(t => t.start === mark.start);
+          if (token) {
+            const el = tokenRefs.current.get(token.id);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+      }
+    },
+    []
+  );
+
+  // Finish Reading & Persist Word Bank with clean full-sentence contexts
   const handleConfirmFinish = async () => {
     if (!passage) return;
+
+    const sentences = splitSentences(passage.text);
 
     await db.transaction('rw', [db.passages, db.words, db.contexts, db.cards], async () => {
       const now = Date.now();
@@ -293,19 +531,16 @@ export default function ReaderPage() {
         let wordId = existing?.id;
 
         if (existing) {
-          // Increment encounters
           await db.words.update(existing.id, {
             encounters: (existing.encounters || 1) + 1,
             updatedAt: now,
           });
 
-          // Review sooner: set due to now
           const card = await db.cards.where('wordId').equals(existing.id).first();
           if (card) {
             await db.cards.update(card.id, { due: now });
           }
         } else {
-          // Create new Word
           wordId = nanoid(10);
           const newWord: Word = {
             id: wordId,
@@ -325,12 +560,11 @@ export default function ReaderPage() {
           };
           await db.words.add(newWord);
 
-          // Create initial FSRS recognition card
           const card = createNewCard(wordId);
           await db.cards.add(card);
         }
 
-        // Attach Context (deduplicated by wordId + passageId + sentenceIdx)
+        // Attach clean full-sentence context (deduplicated by wordId + passageId + sentenceIdx)
         if (wordId) {
           const existingCtx = await db.contexts
             .where('[wordId+passageId+sentenceIdx]')
@@ -338,17 +572,13 @@ export default function ReaderPage() {
             .first();
 
           if (!existingCtx) {
-            // Find context sentence snippet
-            const sentenceSnippet = passage.text.slice(
-              Math.max(0, mark.start - 30),
-              Math.min(passage.text.length, mark.end + 30)
-            );
+            const fullSentence = getSentenceContext(passage.text, mark.start, mark.end, sentences);
 
             const contextRecord: Context = {
               id: nanoid(10),
               wordId,
               passageId: passage.id,
-              sentence: sentenceSnippet,
+              sentence: fullSentence,
               sentenceIdx: mark.sentenceIdx,
               inContext: gloss?.inContext,
               createdAt: now,
@@ -358,12 +588,11 @@ export default function ReaderPage() {
         }
       }
 
-      // Mark passage completed
       await db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
     });
   };
 
-  // Read aloud TTS sentence by sentence
+  // Read aloud TTS sentence by sentence using splitSentences (stays in sync with token.sentenceIdx)
   const handleToggleReadAloud = () => {
     if (isPlayingAudio) {
       stopSpeaking();
@@ -373,24 +602,25 @@ export default function ReaderPage() {
     }
 
     if (!passage) return;
-    setIsPlayingAudio(true);
+    const sentences = splitSentences(passage.text);
+    if (sentences.length === 0) return;
 
-    // Group text by sentences
-    const lines = passage.text.split(/[。！？\n]+/).filter(s => s.trim().length > 0);
-    let sIdx = 0;
+    setIsPlayingAudio(true);
+    let idx = 0;
 
     const playNext = () => {
-      if (sIdx >= lines.length) {
+      if (idx >= sentences.length) {
         setIsPlayingAudio(false);
         setCurrentSentenceIdx(null);
         return;
       }
-      setCurrentSentenceIdx(sIdx);
-      speakChinese(lines[sIdx], {
+      const sentence = sentences[idx];
+      setCurrentSentenceIdx(sentence.index);
+      speakChinese(sentence.text, {
         rate: settings?.ttsSpeed ?? 0.9,
         voiceName: settings?.ttsVoice,
         onEnd: () => {
-          sIdx++;
+          idx++;
           playNext();
         },
         onError: () => {
@@ -412,12 +642,19 @@ export default function ReaderPage() {
   }
 
   // Summary counts for finish modal
+  const wordsToSaveCount = marks.filter(m => m.addToBank).length;
   const newWordsCount = marks.filter(m => m.addToBank && !wordsMap.has(m.surface)).length;
   const reviewSoonerCount = marks.filter(m => m.addToBank && wordsMap.has(m.surface)).length;
 
+  const activePeekMark = activePeek ? marks.find(m => m.id === activePeek.markId) : null;
+  const activePeekGloss = activePeekMark ? glosses.get(activePeekMark.id) : null;
+  const activePeekPinyin = activePeekMark
+    ? activePeekGloss?.pinyin || getWordPinyin(activePeekMark.surface)
+    : '';
+
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)]">
-      {/* Slim Header */}
+      {/* Slim Modeless Header */}
       <ReaderHeader
         passage={passage}
         settings={settings}
@@ -429,19 +666,16 @@ export default function ReaderPage() {
           setSettings({ ...settings, [key]: val });
           await updateSettings({ [key]: val });
         }}
-        onPhaseChange={phase => {
-          db.passages.update(passage.id, { phase, status: phase });
-          setPassage({ ...passage, phase, status: phase });
-          if (phase === 'revealed') setIsRevealOpen(true);
-        }}
+        showPinyin={showPinyin}
+        onTogglePinyin={() => setShowPinyin(prev => !prev)}
       />
 
       {/* Main Reading Surface */}
       <div className="flex-1 flex justify-center px-4 sm:px-6 py-8 relative">
         <main
           className={cn(
-            'w-full transition-all duration-200 ease-out',
-            isRevealOpen ? 'lg:mr-[400px] max-w-[34em]' : 'max-w-[34em]'
+            'w-full transition-all duration-200 ease-out max-w-[34em]',
+            isWordsOpen && 'lg:mr-[400px]'
           )}
           style={{
             fontSize: `${settings.fontSize}px`,
@@ -454,20 +688,24 @@ export default function ReaderPage() {
                 : 'var(--font-noto-serif-sc)',
           }}
         >
-          {paragraphs.map((tokensInPara, pIdx) => (
+          {paragraphs.map((entriesInPara, pIdx) => (
             <div
               key={pIdx}
               role="paragraph"
-              className="mb-6 text-justify select-text relative"
+              className="mb-6 text-justify relative"
               style={{ letterSpacing: '0.04em' }}
             >
               <span className="inline-block w-[2em] select-none" aria-hidden="true" />
-              {tokensInPara.map(token => {
+              {entriesInPara.map(({ token, globalIdx }) => {
                 const mark = marksByStart.get(token.start);
-                const isToolbarOpen = activeToolbarTokenId === token.id;
                 const gloss = mark ? glosses.get(mark.id) : null;
                 const tokenPinyin = gloss?.pinyin || getWordPinyin(token.text);
                 const isSentencePlaying = currentSentenceIdx === token.sentenceIdx;
+                const isDragSelected =
+                  dragRange !== null &&
+                  globalIdx >= dragRange[0] &&
+                  globalIdx <= dragRange[1] &&
+                  token.isWord;
 
                 return (
                   <span
@@ -483,57 +721,33 @@ export default function ReaderPage() {
                         else tokenRefs.current.delete(token.id);
                       }}
                       token={token}
+                      tokenIdx={globalIdx}
                       mark={mark}
-                      phase={passage.phase}
+                      showPinyin={showPinyin}
                       isInWordBank={settings.underlineWordBank && wordsMap.has(token.text)}
-                      isPanelHighlighted={hoveredMarkId === mark?.id || selectedPanelMarkId === mark?.id}
+                      isPanelHighlighted={
+                        Boolean(mark) && (hoveredMarkId === mark?.id || selectedPanelMarkId === mark?.id)
+                      }
+                      isDragSelected={isDragSelected}
                       pinyinDisplay={settings.pinyinDisplay}
                       toneColorsEnabled={settings.toneColors}
                       tokenPinyin={tokenPinyin}
-                      onClick={() => handleToggleMark(token)}
+                      onPointerDown={e => handleTokenPointerDown(e, token, globalIdx)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleTapToken(token);
+                        }
+                      }}
                     />
-
-                    {/* Mark Toolbar Popover */}
-                    {isToolbarOpen && mark && (
-                      <div className="absolute left-1/2 -translate-x-1/2 -top-11 z-50">
-                        <MarkToolbar
-                          mark={mark}
-                          pinyinStr={tokenPinyin}
-                          glossItem={gloss}
-                          canExtendLeft={token.start > 0}
-                          canExtendRight={token.end < passage.text.length}
-                          canSplit={mark.end - mark.start > token.text.length}
-                          onPeekPinyin={() => {
-                            db.marks.update(mark.id, { peek: 'pinyin' });
-                            setMarks(prev =>
-                              prev.map(m => (m.id === mark.id ? { ...m, peek: 'pinyin' } : m))
-                            );
-                          }}
-                          onPeekMeaning={() => {
-                            db.marks.update(mark.id, { peek: 'meaning' });
-                            setMarks(prev =>
-                              prev.map(m => (m.id === mark.id ? { ...m, peek: 'meaning' } : m))
-                            );
-                          }}
-                          onExtendLeft={() => handleExtend(mark, 'left')}
-                          onExtendRight={() => handleExtend(mark, 'right')}
-                          onSplit={() => handleSplit(mark)}
-                          onUnmark={() => handleUnmark(mark.id)}
-                          onClose={() => setActiveToolbarTokenId(null)}
-                          toneColorsEnabled={settings.toneColors}
-                          ttsVoice={settings.ttsVoice}
-                          ttsSpeed={settings.ttsSpeed}
-                        />
-                      </div>
-                    )}
                   </span>
                 );
               })}
 
-              {/* In Pass 2: Per-sentence translation icon */}
-              {(passage.phase === 'pass2' || passage.phase === 'completed') && (
+              {/* Paragraph/sentence translation helper when Pinyin / Re-read aids are toggled on */}
+              {showPinyin && (
                 <SentenceTranslation
-                  sentenceText={tokensInPara.map(t => t.text).join('')}
+                  sentenceText={entriesInPara.map(e => e.token.text).join('')}
                   passageContext={passage.text}
                 />
               )}
@@ -542,129 +756,130 @@ export default function ReaderPage() {
         </main>
       </div>
 
-      {/* Sticky Bottom Action Bar */}
+      {/* Viewport-Safe Long-Press Pinyin Peek Card (no audio) */}
+      {activePeek && activePeekMark && (
+        <PeekPopover
+          key={activePeekMark.id}
+          word={activePeekMark.surface}
+          pinyinStr={activePeekPinyin}
+          glossItem={activePeekGloss}
+          anchorRect={activePeek.anchorRect}
+          onShowMeaning={() => {
+            db.marks.update(activePeekMark.id, { peek: 'meaning' });
+            setMarks(prev =>
+              prev.map(m => (m.id === activePeekMark.id ? { ...m, peek: 'meaning' } : m))
+            );
+          }}
+          onClose={() => setActivePeek(null)}
+          toneColorsEnabled={settings.toneColors}
+        />
+      )}
+
+      {/* Single Consistent Bottom Action Bar */}
       <footer className="sticky bottom-0 z-30 w-full border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md px-4 sm:px-6 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
-          {passage.phase === 'pass1' ? (
-            <>
-              <div className="text-xs sm:text-sm text-[var(--ink-muted)]">
-                <span className="font-bold text-[var(--ink)]">{marks.length}</span> words marked ·{' '}
-                <span>{marks.filter(m => m.peek !== 'none').length}</span> peeked
-              </div>
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+          {/* Left: Words drawer toggle + Read aloud */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setActivePeek(null);
+                setIsWordsOpen(prev => !prev);
+              }}
+              aria-expanded={isWordsOpen}
+              className={cn(
+                'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5',
+                isWordsOpen
+                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+              )}
+            >
+              <BookMarked className="w-4 h-4" />
+              <span>Words ({marks.length})</span>
+            </button>
 
-              <div className="flex items-center gap-3">
-                {marks.length === 0 ? (
-                  <button
-                    onClick={() => {
-                      db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
-                      setPassage({ ...passage, phase: 'completed', status: 'completed' });
-                      navigate('/');
-                    }}
-                    className="text-xs text-[var(--ink-muted)] hover:underline"
-                  >
-                    Nothing to mark → Finish
-                  </button>
-                ) : null}
+            <button
+              type="button"
+              onClick={handleToggleReadAloud}
+              className={cn(
+                'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition flex items-center gap-1.5',
+                isPlayingAudio
+                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+              )}
+              title={isPlayingAudio ? 'Stop reading aloud' : 'Read passage aloud'}
+            >
+              {isPlayingAudio ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{isPlayingAudio ? 'Stop' : 'Read aloud'}</span>
+            </button>
 
-                <button
-                  onClick={handleTransitionToReveal}
-                  disabled={marks.length === 0}
-                  className="px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition disabled:opacity-40 disabled:cursor-not-allowed shadow-sm flex items-center gap-1.5"
-                >
-                  <span>Reveal ({marks.length})</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </>
-          ) : passage.phase === 'revealed' ? (
-            <>
-              <div className="text-xs text-[var(--ink-muted)]">
-                Reviewing definitions and verifying guesses.
-              </div>
-              <button
-                onClick={handleTransitionToReRead}
-                className="px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center gap-1.5"
-              >
-                <span>Start re-reading →</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </>
-          ) : (
-            /* Pass 2 / Completed */
-            <>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleToggleReadAloud}
-                  className={cn(
-                    'px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5',
-                    isPlayingAudio
-                      ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
-                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
-                  )}
-                >
-                  {isPlayingAudio ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isPlayingAudio ? 'Stop audio' : 'Read aloud'}</span>
-                </button>
+            {marks.length === 0 && (
+              <span className="hidden md:inline text-xs text-[var(--ink-muted)]">
+                Tap or drag unfamiliar words · hold to peek pinyin
+              </span>
+            )}
+          </div>
 
-                <button
-                  onClick={() => setIsRevealOpen(!isRevealOpen)}
-                  className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] hidden sm:inline"
-                >
-                  {isRevealOpen ? 'Hide side panel' : 'Show side panel'}
-                </button>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-[var(--ink-muted)] hidden sm:inline">
-                  {marks.filter(m => m.addToBank).length} words to add
-                </span>
-
-                <button
-                  onClick={() => setShowFinishModal(true)}
-                  className="px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center gap-1.5"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Finish &amp; add to Word Bank</span>
-                </button>
-              </div>
-            </>
-          )}
+          {/* Right: Finish & Save */}
+          <button
+            type="button"
+            onClick={() => {
+              if (marks.length === 0) {
+                db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
+                setPassage({ ...passage, phase: 'completed', status: 'completed' });
+                navigate('/');
+              } else {
+                setShowFinishModal(true);
+              }
+            }}
+            className="px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center gap-1.5 shrink-0"
+          >
+            <Check className="w-4 h-4" />
+            <span>
+              {wordsToSaveCount > 0 ? `Finish & Save (${wordsToSaveCount})` : 'Finish'}
+            </span>
+          </button>
         </div>
       </footer>
 
-      {/* Reveal Panel */}
+      {/* Toggleable Words Drawer / Mobile Bottom Sheet */}
       <RevealPanel
         marks={marks}
         passageText={passage.text}
         glosses={glosses}
         wordsMap={wordsMap}
-        isOpen={isRevealOpen}
+        isOpen={isWordsOpen}
         hasApiKey={Boolean(settings.apiKey)}
-        onClose={() => setIsRevealOpen(false)}
-        onStartReReading={handleTransitionToReRead}
+        onClose={() => setIsWordsOpen(false)}
         onUpdateMark={async (markId, updates) => {
           await db.marks.update(markId, updates);
           setMarks(prev => prev.map(m => (m.id === markId ? { ...m, ...updates } : m)));
         }}
+        onUnmark={handleUnmark}
         onApplySegmentation={async (markId, suggested) => {
           const mark = marks.find(m => m.id === markId);
           if (!mark) return;
           const sOffset = passage.text.indexOf(suggested, Math.max(0, mark.start - 10));
           if (sOffset !== -1) {
             const eOffset = sOffset + suggested.length;
-            const newMerges = [...passage.merges, { start: sOffset, end: eOffset }];
+            const remainingMerges = passage.merges.filter(
+              m => m.end <= sOffset || m.start >= eOffset
+            );
+            const newMerges = [...remainingMerges, { start: sOffset, end: eOffset }];
             const resegmented = await segmentTextWithDictionary(passage.text, newMerges);
             await db.passages.update(passage.id, { tokens: resegmented, merges: newMerges });
             await db.marks.update(markId, { start: sOffset, end: eOffset, surface: suggested });
             setPassage({ ...passage, tokens: resegmented, merges: newMerges });
             setMarks(prev =>
-              prev.map(m => (m.id === markId ? { ...m, start: sOffset, end: eOffset, surface: suggested } : m))
+              prev.map(m =>
+                m.id === markId ? { ...m, start: sOffset, end: eOffset, surface: suggested } : m
+              )
             );
           }
         }}
         onHoverMark={id => setHoveredMarkId(id)}
         selectedMarkId={selectedPanelMarkId}
-        onSelectMark={id => setSelectedPanelMarkId(id)}
+        onSelectMark={handleSelectPanelMark}
         toneColorsEnabled={settings.toneColors}
         ttsVoice={settings.ttsVoice}
         ttsSpeed={settings.ttsSpeed}

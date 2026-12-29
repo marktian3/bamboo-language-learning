@@ -155,16 +155,10 @@ export default function LibraryPage() {
   };
 
   const getPhaseBadge = (phase: Passage['phase']) => {
-    switch (phase) {
-      case 'pass1':
-        return <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--surface-hover)] text-[var(--ink-muted)]">○ Pass 1</span>;
-      case 'revealed':
-        return <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--peek-bg)] text-[var(--peek)] font-medium">● Revealed</span>;
-      case 'pass2':
-        return <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--primary-tint)] text-[var(--primary)] font-medium">● Re-reading</span>;
-      case 'completed':
-        return <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--primary-tint)] text-[var(--primary)] font-semibold">✓ Completed</span>;
+    if (phase === 'completed') {
+      return <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--primary-tint)] text-[var(--primary)] font-semibold">✓ Completed</span>;
     }
+    return <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--surface-hover)] text-[var(--ink-muted)]">○ In progress</span>;
   };
 
   return (

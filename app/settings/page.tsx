@@ -244,23 +244,6 @@ export default function SettingsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label className="block text-sm font-medium text-[var(--ink)] mb-1">
-              Lookup Style
-            </label>
-            <select
-              value={settings.lookupStyle}
-              onChange={e => handleChange('lookupStyle', e.target.value as 'deferred' | 'instant')}
-              className="w-full px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus)]"
-            >
-              <option value="deferred">Deferred (recommended, Read & Mark → Reveal)</option>
-              <option value="instant">Instant (shows popover immediately)</option>
-            </select>
-            <p className="text-xs text-[var(--ink-muted)] mt-1">
-              Deferred lets you read without popups, testing inference before checking definitions.
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[var(--ink)] mb-1">
               Font Family
             </label>
             <select
@@ -307,7 +290,7 @@ export default function SettingsPage() {
 
           <div>
             <label className="block text-sm font-medium text-[var(--ink)] mb-1">
-              Pass 2 Pinyin Display
+              Pinyin Scope (when enabled)
             </label>
             <select
               value={settings.pinyinDisplay}

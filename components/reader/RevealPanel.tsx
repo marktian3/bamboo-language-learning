@@ -1,9 +1,8 @@
-'use client';
-
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type Mark, type GlossItem, type Word } from '@/lib/db';
 import { RevealItem } from './RevealItem';
-import { ArrowRight, AlertCircle, Maximize2, Minimize2, X } from 'lucide-react';
+import { splitSentences } from '@/lib/segment/sentences';
+import { AlertCircle, Maximize2, Minimize2, X, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface RevealPanelProps {
@@ -14,12 +13,12 @@ interface RevealPanelProps {
   isOpen: boolean;
   hasApiKey: boolean;
   onClose: () => void;
-  onStartReReading: () => void;
   onUpdateMark: (markId: string, updates: Partial<Mark>) => void;
+  onUnmark: (markId: string) => void;
   onApplySegmentation?: (markId: string, suggested: string) => void;
   onHoverMark: (markId: string | null) => void;
   selectedMarkId?: string | null;
-  onSelectMark: (markId: string | null) => void;
+  onSelectMark: (markId: string | null, options?: { scrollPassage?: boolean }) => void;
   toneColorsEnabled: boolean;
   ttsVoice?: string;
   ttsSpeed?: number;
@@ -33,8 +32,8 @@ export function RevealPanel({
   isOpen,
   hasApiKey,
   onClose,
-  onStartReReading,
   onUpdateMark,
+  onUnmark,
   onApplySegmentation,
   onHoverMark,
   selectedMarkId,
@@ -44,29 +43,53 @@ export function RevealPanel({
   ttsSpeed,
 }: RevealPanelProps) {
   const [isMaximized, setIsMaximized] = useState(false);
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  // Keyboard navigation: J/K next/prev item, A toggle add to bank
+  // Always present marked words in reading order
+  const sortedMarks = useMemo(
+    () => [...marks].sort((a, b) => a.start - b.start),
+    [marks]
+  );
+
+  const sentences = useMemo(() => splitSentences(passageText), [passageText]);
+
+  // Smoothly scroll the selected card into view inside the drawer
   useEffect(() => {
-    if (!isOpen || marks.length === 0) return;
+    if (!isOpen || !selectedMarkId) return;
+    const cardEl = cardRefs.current.get(selectedMarkId);
+    if (cardEl) {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [isOpen, selectedMarkId]);
+
+  // Keyboard navigation: J/K next/prev item in reading order, A toggle save to bank, Escape closes
+  useEffect(() => {
+    if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if user is typing in an input
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
         return;
       }
 
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+
+      if (sortedMarks.length === 0) return;
+
       const currentIndex = selectedMarkId
-        ? marks.findIndex(m => m.id === selectedMarkId)
-        : 0;
+        ? sortedMarks.findIndex(m => m.id === selectedMarkId)
+        : -1;
 
       if (e.key === 'j' || e.key === 'J') {
-        const nextIdx = Math.min(marks.length - 1, currentIndex + 1);
-        onSelectMark(marks[nextIdx].id);
+        const nextIdx = Math.min(sortedMarks.length - 1, currentIndex + 1);
+        onSelectMark(sortedMarks[nextIdx].id, { scrollPassage: true });
       } else if (e.key === 'k' || e.key === 'K') {
-        const prevIdx = Math.max(0, currentIndex - 1);
-        onSelectMark(marks[prevIdx].id);
+        const prevIdx = Math.max(0, currentIndex <= 0 ? 0 : currentIndex - 1);
+        onSelectMark(sortedMarks[prevIdx].id, { scrollPassage: true });
       } else if ((e.key === 'a' || e.key === 'A') && selectedMarkId) {
-        const target = marks.find(m => m.id === selectedMarkId);
+        const target = sortedMarks.find(m => m.id === selectedMarkId);
         if (target) {
           onUpdateMark(selectedMarkId, { addToBank: !target.addToBank });
         }
@@ -75,7 +98,7 @@ export function RevealPanel({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, marks, selectedMarkId, onSelectMark, onUpdateMark]);
+  }, [isOpen, sortedMarks, selectedMarkId, onSelectMark, onUpdateMark, onClose]);
 
   if (!isOpen) return null;
 
@@ -99,15 +122,16 @@ export function RevealPanel({
         )}
       >
         {/* Panel Header */}
-        <div className="p-4 border-b border-[var(--border)] flex items-center justify-between shrink-0 bg-[var(--surface)]">
+        <div className="p-4 border-b border-[var(--border)] flex items-center justify-between shrink-0 bg-[var(--surface)] rounded-t-2xl lg:rounded-none">
           <div className="flex items-center gap-2">
             <span className="font-bold text-base text-[var(--ink)]">
-              {marks.length} marked {marks.length === 1 ? 'word' : 'words'}
+              {sortedMarks.length} marked {sortedMarks.length === 1 ? 'word' : 'words'}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setIsMaximized(!isMaximized)}
               className="hidden lg:flex p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]"
               title={isMaximized ? 'Restore size' : 'Expand width'}
@@ -116,9 +140,11 @@ export function RevealPanel({
             </button>
 
             <button
+              type="button"
               onClick={onClose}
               className="p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]"
               title="Close panel"
+              aria-label="Close words panel"
             >
               <X className="w-4 h-4" />
             </button>
@@ -130,46 +156,60 @@ export function RevealPanel({
           <div className="px-4 py-2.5 bg-[var(--peek-bg)]/50 border-b border-[var(--peek)]/30 text-xs text-[var(--ink)] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 text-[var(--peek)] shrink-0 mt-0.5" />
             <p>
-              <strong>Dictionary mode:</strong> Add a DeepSeek API key in Settings for rich contextual explanations.
+              <strong>Dictionary mode:</strong> Add an API key in Settings for contextual AI explanations.
             </p>
           </div>
         )}
 
         {/* Items List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {marks.map(mark => {
-            const gloss = glosses.get(mark.id);
-            const existingWord = wordsMap.get(mark.surface);
-            const isSelected = selectedMarkId === mark.id;
+          {sortedMarks.length === 0 ? (
+            <div className="py-12 text-center text-xs text-[var(--ink-muted)] space-y-1">
+              <p className="font-medium text-[var(--ink)]">No words marked yet</p>
+              <p>Tap or drag across unfamiliar words in the passage to highlight them.</p>
+            </div>
+          ) : (
+            sortedMarks.map(mark => {
+              const gloss = glosses.get(mark.id);
+              const existingWord = wordsMap.get(mark.surface);
+              const isSelected = selectedMarkId === mark.id;
 
-            return (
-              <RevealItem
-                key={mark.id}
-                mark={mark}
-                passageText={passageText}
-                glossItem={gloss}
-                existingWord={existingWord}
-                isSelected={isSelected}
-                onSelect={() => onSelectMark(mark.id)}
-                onToggleAddToBank={checked => onUpdateMark(mark.id, { addToBank: checked })}
-                onApplySegmentation={suggested => onApplySegmentation?.(mark.id, suggested)}
-                onHover={hovered => onHoverMark(hovered ? mark.id : null)}
-                toneColorsEnabled={toneColorsEnabled}
-                ttsVoice={ttsVoice}
-                ttsSpeed={ttsSpeed}
-              />
-            );
-          })}
+              return (
+                <RevealItem
+                  key={mark.id}
+                  ref={el => {
+                    if (el) cardRefs.current.set(mark.id, el);
+                    else cardRefs.current.delete(mark.id);
+                  }}
+                  mark={mark}
+                  passageText={passageText}
+                  sentences={sentences}
+                  glossItem={gloss}
+                  existingWord={existingWord}
+                  isSelected={isSelected}
+                  onSelect={() => onSelectMark(mark.id, { scrollPassage: true })}
+                  onToggleAddToBank={checked => onUpdateMark(mark.id, { addToBank: checked })}
+                  onUnmark={() => onUnmark(mark.id)}
+                  onApplySegmentation={suggested => onApplySegmentation?.(mark.id, suggested)}
+                  onHover={hovered => onHoverMark(hovered ? mark.id : null)}
+                  toneColorsEnabled={toneColorsEnabled}
+                  ttsVoice={ttsVoice}
+                  ttsSpeed={ttsSpeed}
+                />
+              );
+            })
+          )}
         </div>
 
-        {/* Panel Footer */}
-        <div className="p-4 border-t border-[var(--border)] shrink-0 bg-[var(--surface)]">
+        {/* Mobile/tablet footer: gently returns eyes to the Chinese passage */}
+        <div className="p-3 border-t border-[var(--border)] shrink-0 bg-[var(--surface)] lg:hidden">
           <button
-            onClick={onStartReReading}
-            className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center justify-center gap-2"
+            type="button"
+            onClick={onClose}
+            className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:bg-[var(--surface-hover)] transition flex items-center justify-center gap-2"
           >
-            <span>Start re-reading →</span>
-            <ArrowRight className="w-4 h-4" />
+            <BookOpen className="w-4 h-4" />
+            <span>Back to passage</span>
           </button>
         </div>
       </aside>
