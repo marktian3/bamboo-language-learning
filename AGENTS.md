@@ -48,5 +48,5 @@
   - `refactor: ...` — structural code improvement with no behavior change
   - `docs: ...` — documentation updates
   - `chore: ...` — build, tooling, or config maintenance
-- **One atomic unit of work per commit:** Each commit should represent a single feature, bug fix, performance improvement, or refactor so any individual change can be cleanly rolled back without affecting unrelated work.
-- Always run `npm run typecheck` and `npm run build` before committing code changes.
+- **One atomic unit of work per commit (commit as you go):** Each commit should represent a single feature, bug fix, performance improvement, or refactor so any individual change can be cleanly rolled back without affecting unrelated work. When implementing a multi-item changelist, complete, verify, and commit each item individually before moving to the next — never batch multiple distinct features into one large commit at the end, even when they touch the same file.
+- Always run `npm run typecheck` and `npm run build` before each commit.
