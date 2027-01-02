@@ -204,17 +204,27 @@ export default function LibraryPage() {
 
       {/* New Passage Paste Card */}
       <div className="bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-sm space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-base font-semibold text-[var(--ink)] flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-[var(--primary)]" /> New Passage
           </span>
-          <Link
-            to="/library"
-            className="text-xs text-[var(--primary)] hover:underline font-medium flex items-center gap-1"
-          >
-            <span>Browse curated Library</span>
-            <ArrowRight className="w-3 h-3" />
-          </Link>
+          <div className="flex items-center gap-3 text-xs font-medium">
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="text-[var(--ink-muted)] hover:text-[var(--ink)] hover:underline transition"
+            >
+              Load sample
+            </button>
+            <span className="text-[var(--border)]">|</span>
+            <Link
+              to="/library"
+              className="text-[var(--primary)] hover:underline flex items-center gap-1"
+            >
+              <span>Browse Library</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
         </div>
 
         <div className="relative">
