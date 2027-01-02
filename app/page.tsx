@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Passage } from '@/lib/db';
 import { normalizeChineseText, validateChineseText, generateDefaultTitle } from '@/lib/segment/normalize';
 import { segmentTextWithDictionary } from '@/lib/segment/segmenter';
+import { computeActivitySummary } from '@/lib/stats/activity';
+import { ActivityHeatmap } from '@/components/stats/ActivityHeatmap';
 import { SAMPLE_PASSAGE } from '@/lib/sample';
 import { nanoid } from 'nanoid';
 import {
   BookOpen,
   Sparkles,
-  Flame,
   Clock,
   MoreVertical,
   Trash2,
@@ -51,19 +52,13 @@ export default function LibraryPage() {
     }
   }, [], 0);
 
-  const stats = useLiveQuery(async () => {
-    try {
-      const reviews = await db.reviewLogs.toArray();
-      const reviewDates = new Set(
-        reviews.map(r => new Date(r.reviewedAt).toDateString())
-      );
-      return {
-        streakDays: reviewDates.size,
-      };
-    } catch {
-      return { streakDays: 0 };
-    }
-  }, [], { streakDays: 0 });
+  const reviewLogs = useLiveQuery(() => db.reviewLogs.toArray(), [], []);
+  const words = useLiveQuery(() => db.words.toArray(), [], []);
+
+  const activitySummary = useMemo(
+    () => computeActivitySummary(passages, reviewLogs, words),
+    [passages, reviewLogs, words]
+  );
 
   // Marks count map for each passage
   const marksCountMap = useLiveQuery(async () => {
@@ -189,16 +184,6 @@ export default function LibraryPage() {
               All caught up 🎋
             </div>
           )}
-
-          {stats.streakDays > 0 && (
-            <div
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold text-[var(--ink)]"
-              title={`${stats.streakDays} active review days`}
-            >
-              <Flame className="w-4 h-4 text-orange-500 fill-orange-500" />
-              <span>{stats.streakDays}d</span>
-            </div>
-          )}
         </div>
       </div>
 
@@ -276,6 +261,9 @@ export default function LibraryPage() {
           </button>
         </div>
       </div>
+
+      {/* Activity Heatmap & Progress Summary */}
+      <ActivityHeatmap summary={activitySummary} />
 
       {/* Recent Passages */}
       <div className="space-y-4">
