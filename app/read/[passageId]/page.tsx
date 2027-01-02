@@ -591,7 +591,11 @@ export default function ReaderPage() {
         }
       }
 
-      await db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
+      await db.passages.update(passage.id, {
+        phase: 'completed',
+        status: 'completed',
+        completedAt: passage.completedAt ?? now,
+      });
     });
   };
 
@@ -844,8 +848,13 @@ export default function ReaderPage() {
             type="button"
             onClick={() => {
               if (marks.length === 0) {
-                db.passages.update(passage.id, { phase: 'completed', status: 'completed' });
-                setPassage({ ...passage, phase: 'completed', status: 'completed' });
+                const completedAt = passage.completedAt ?? Date.now();
+                db.passages.update(passage.id, {
+                  phase: 'completed',
+                  status: 'completed',
+                  completedAt,
+                });
+                setPassage({ ...passage, phase: 'completed', status: 'completed', completedAt });
                 navigate(passage.sourceFeedId ? '/library' : '/');
               } else {
                 setShowFinishModal(true);

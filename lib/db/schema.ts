@@ -23,6 +23,7 @@ export type Passage = {
   createdAt: number;
   updatedAt: number;
   lastOpenedAt: number;
+  completedAt?: number;
 };
 
 export type Mark = {
