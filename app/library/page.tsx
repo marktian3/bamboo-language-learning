@@ -15,6 +15,7 @@ import { ArrowRight, Sparkles, PenLine } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type SortOption = 'newest' | 'easiest' | 'hardest';
+type StatusFilter = 'unread' | 'completed' | 'all';
 
 export default function LibraryFeedPage() {
   const navigate = useNavigate();
@@ -23,6 +24,7 @@ export default function LibraryFeedPage() {
   const [error, setError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<'all' | FeedCategory>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('unread');
   const [sortBy, setSortBy] = useState<SortOption>('easiest');
 
   useEffect(() => {
@@ -55,13 +57,29 @@ export default function LibraryFeedPage() {
     return map;
   }, [passages]);
 
-  const filteredItems = useMemo(() => {
-    const base =
+  const categoryItems = useMemo(
+    () =>
       categoryFilter === 'all'
         ? items
-        : items.filter(item => item.category === categoryFilter);
+        : items.filter(item => item.category === categoryFilter),
+    [items, categoryFilter]
+  );
 
-    return [...base].sort((a, b) => {
+  const completedInCategoryCount = useMemo(
+    () =>
+      categoryItems.filter(item => passageByFeedId.get(item.id)?.phase === 'completed').length,
+    [categoryItems, passageByFeedId]
+  );
+
+  const filteredItems = useMemo(() => {
+    const byStatus = categoryItems.filter(item => {
+      const isCompleted = passageByFeedId.get(item.id)?.phase === 'completed';
+      if (statusFilter === 'unread') return !isCompleted;
+      if (statusFilter === 'completed') return isCompleted;
+      return true;
+    });
+
+    return [...byStatus].sort((a, b) => {
       if (sortBy === 'easiest') {
         return a.difficulty - b.difficulty || b.publishedAt.localeCompare(a.publishedAt);
       }
@@ -70,7 +88,7 @@ export default function LibraryFeedPage() {
       }
       return b.publishedAt.localeCompare(a.publishedAt);
     });
-  }, [items, categoryFilter, sortBy]);
+  }, [categoryItems, passageByFeedId, statusFilter, sortBy]);
 
   const countRecycledWords = (text: string): number => {
     if (activeWords.length === 0) return 0;
@@ -149,8 +167,8 @@ export default function LibraryFeedPage() {
         </Link>
       </div>
 
-      {/* Category Filter Pills & Sort */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Category Filter Pills, Status Filter & Sort */}
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {categories.map(cat => {
             const active = categoryFilter === cat.id;
@@ -172,18 +190,54 @@ export default function LibraryFeedPage() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)] shrink-0">
-          <label htmlFor="library-sort">Sort:</label>
-          <select
-            id="library-sort"
-            value={sortBy}
-            onChange={e => setSortBy(e.target.value as SortOption)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--focus)]"
-          >
-            <option value="easiest">Easiest → Hardest</option>
-            <option value="newest">Newest first</option>
-            <option value="hardest">Hardest → Easiest</option>
-          </select>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Status segmented control */}
+          <div className="inline-flex items-center p-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs">
+            {(
+              [
+                { id: 'unread', label: 'To Read' },
+                {
+                  id: 'completed',
+                  label:
+                    completedInCategoryCount > 0
+                      ? `Completed (${completedInCategoryCount})`
+                      : 'Completed',
+                },
+                { id: 'all', label: 'All' },
+              ] as const
+            ).map(opt => {
+              const active = statusFilter === opt.id;
+              return (
+                <button
+                  type="button"
+                  key={opt.id}
+                  onClick={() => setStatusFilter(opt.id)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md font-medium transition cursor-pointer',
+                    active
+                      ? 'bg-[var(--primary-tint)] text-[var(--primary)]'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)] shrink-0">
+            <label htmlFor="library-sort">Sort:</label>
+            <select
+              id="library-sort"
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as SortOption)}
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--focus)]"
+            >
+              <option value="easiest">Easiest → Hardest</option>
+              <option value="newest">Newest first</option>
+              <option value="hardest">Hardest → Easiest</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -194,6 +248,26 @@ export default function LibraryFeedPage() {
         </div>
       ) : error ? (
         <div className="py-12 text-center text-sm text-[var(--danger)]">{error}</div>
+      ) : filteredItems.length === 0 ? (
+        <div className="bg-[var(--surface)] p-10 rounded-2xl border border-[var(--border)] text-center space-y-3">
+          <p className="text-sm font-semibold text-[var(--ink)]">
+            {statusFilter === 'unread'
+              ? 'You’ve completed every passage here!'
+              : 'No completed passages here yet.'}
+          </p>
+          <p className="text-xs text-[var(--ink-muted)]">
+            {statusFilter === 'unread'
+              ? 'Pick another category or revisit a finished reading.'
+              : 'Finish a passage in the reader and it will show up here.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setStatusFilter(statusFilter === 'unread' ? 'completed' : 'unread')}
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary-tint)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer"
+          >
+            {statusFilter === 'unread' ? 'Show completed' : 'Browse unread'}
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {filteredItems.map(item => {
