@@ -175,8 +175,8 @@ export default function ReviewPage() {
 
     return (
       <div className="max-w-md mx-auto px-6 py-16 text-center space-y-6">
-        <div className="w-16 h-16 mx-auto rounded-full bg-[var(--primary-tint)] text-[var(--primary)] flex items-center justify-center text-3xl font-serif">
-          🎋
+        <div className="w-16 h-16 mx-auto rounded-full bg-[var(--primary-tint)] text-[var(--primary)] flex items-center justify-center text-2xl font-serif font-bold">
+          竹
         </div>
 
         <div className="space-y-1">
