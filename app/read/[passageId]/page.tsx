@@ -161,12 +161,12 @@ export default function ReaderPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [passage, passageId]);
 
-  // Prefetch glosses immediately when Words drawer or Peek is open; otherwise after 3s idle
+  // Prefetch glosses immediately when Words drawer, Peek, or Finish modal is open; otherwise after 3s idle
   useEffect(() => {
     if (!passage || marks.length === 0) return;
 
     if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-    const delay = isWordsOpen || activePeek ? 0 : 3000;
+    const delay = isWordsOpen || activePeek || showFinishModal ? 0 : 3000;
     idleTimerRef.current = window.setTimeout(async () => {
       try {
         const fetched = await fetchGlossesForMarks(passage, marks);
@@ -179,7 +179,7 @@ export default function ReaderPage() {
     return () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
-  }, [passage, marks, isWordsOpen, activePeek]);
+  }, [passage, marks, isWordsOpen, activePeek, showFinishModal]);
 
   // Marks lookup map by start offset
   const marksByStart = useMemo(() => {
@@ -654,10 +654,7 @@ export default function ReaderPage() {
     );
   }
 
-  // Summary counts for finish modal
-  const wordsToSaveCount = marks.filter(m => m.addToBank).length;
-  const newWordsCount = marks.filter(m => m.addToBank && !wordsMap.has(m.surface)).length;
-  const reviewSoonerCount = marks.filter(m => m.addToBank && wordsMap.has(m.surface)).length;
+  // CTA visual emphasis
   const emphasizeReviewWords = marks.length > 0 && !isWordsOpen && !hasViewedWords;
   const emphasizeFinish = marks.length > 0 && hasViewedWords;
 
@@ -843,22 +840,12 @@ export default function ReaderPage() {
             )}
           </div>
 
-          {/* Right: Finish & Save (secondary until user has reviewed marked words) */}
+          {/* Right: Finish Reading (opens completion + word curation modal) */}
           <button
             type="button"
             onClick={() => {
-              if (marks.length === 0) {
-                const completedAt = passage.completedAt ?? Date.now();
-                db.passages.update(passage.id, {
-                  phase: 'completed',
-                  status: 'completed',
-                  completedAt,
-                });
-                setPassage({ ...passage, phase: 'completed', status: 'completed', completedAt });
-                navigate(passage.sourceFeedId ? '/library' : '/');
-              } else {
-                setShowFinishModal(true);
-              }
+              setActivePeek(null);
+              setShowFinishModal(true);
             }}
             className={cn(
               'px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shrink-0',
@@ -868,9 +855,7 @@ export default function ReaderPage() {
             )}
           >
             <Check className="w-4 h-4" />
-            <span>
-              {wordsToSaveCount > 0 ? `Finish & Save (${wordsToSaveCount})` : 'Finish'}
-            </span>
+            <span>Finish Reading</span>
           </button>
         </div>
       </footer>
@@ -918,14 +903,27 @@ export default function ReaderPage() {
         ttsSpeed={settings.ttsSpeed}
       />
 
-      {/* Finish Modal */}
+      {/* Finish & Word Curation Modal */}
       {showFinishModal && (
         <FinishModal
-          charCount={passage.text.length}
-          newWordsCount={newWordsCount}
-          reviewSoonerCount={reviewSoonerCount}
+          charCount={passage.text.replace(/\s+/g, '').length}
+          marks={marks}
+          glosses={glosses}
+          wordsMap={wordsMap}
           backDestination={passage.sourceFeedId ? '/library' : '/'}
           backLabel={passage.sourceFeedId ? 'Back to Library' : 'Back to Read'}
+          onToggleMark={async (markId, addToBank) => {
+            await db.marks.update(markId, { addToBank });
+            setMarks(prev => prev.map(m => (m.id === markId ? { ...m, addToBank } : m)));
+          }}
+          onSetAllMarks={async addToBank => {
+            await db.transaction('rw', db.marks, async () => {
+              for (const m of marks) {
+                await db.marks.update(m.id, { addToBank });
+              }
+            });
+            setMarks(prev => prev.map(m => ({ ...m, addToBank })));
+          }}
           onClose={() => setShowFinishModal(false)}
           onConfirmFinish={handleConfirmFinish}
         />
