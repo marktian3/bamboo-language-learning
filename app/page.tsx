@@ -12,7 +12,6 @@ import { SAMPLE_PASSAGE } from '@/lib/sample';
 import { nanoid } from 'nanoid';
 import {
   BookOpen,
-  Sparkles,
   Clock,
   MoreVertical,
   Trash2,
@@ -36,21 +35,6 @@ export default function LibraryPage() {
     [],
     []
   );
-
-  const dueCount = useLiveQuery(async () => {
-    try {
-      const now = Date.now();
-      const suspendedOrKnown = await db.words
-        .where('status')
-        .anyOf(['suspended', 'known'])
-        .primaryKeys();
-      const excluded = new Set(suspendedOrKnown);
-      const cards = await db.cards.where('due').belowOrEqual(now).toArray();
-      return cards.filter(c => !excluded.has(c.wordId)).length;
-    } catch {
-      return 0;
-    }
-  }, [], 0);
 
   const reviewLogs = useLiveQuery(() => db.reviewLogs.toArray(), [], []);
   const words = useLiveQuery(() => db.words.toArray(), [], []);
@@ -158,33 +142,14 @@ export default function LibraryPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-      {/* Header with Greeting, Review Due CTA & Streak */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border)] pb-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)] font-serif">
-            Read
-          </h1>
-          <p className="text-sm text-[var(--ink-muted)] mt-1">
-            Paste native Chinese articles, essays, or stories to read and learn.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {dueCount > 0 ? (
-            <Link
-              to="/review"
-              className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] transition shadow-sm flex items-center gap-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Review {dueCount} due</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          ) : (
-            <div className="text-xs text-[var(--ink-muted)] px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
-              All caught up 🎋
-            </div>
-          )}
-        </div>
+      {/* Header */}
+      <div className="border-b border-[var(--border)] pb-5">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)] font-serif">
+          Read
+        </h1>
+        <p className="text-sm text-[var(--ink-muted)] mt-1">
+          Paste native Chinese articles, essays, or stories to read and learn.
+        </p>
       </div>
 
       {/* New Passage Paste Card */}
